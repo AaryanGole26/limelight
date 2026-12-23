@@ -10,9 +10,12 @@ const DEFAULTS = {
   position: 'middle',
   shade: 0.55,
   icons: true,
+  iconLook: 'simple',        // simple | emoji
   autoColor: true,
   textColor: '#ffffff',
   accentColor: '#d8ff5e',
+  secondColor: '#b9b4c6',
+  pins: ['sweep', 'cascade', 'lens', 'rose'],
   syncOffset: 0,
   keepOffset: false,
 
@@ -20,14 +23,20 @@ const DEFAULTS = {
   glowColor: 'album',       // album | two | custom
   glowA: '#d8ff5e',
   glowB: '#5ec8ff',
+  glowShare: 0.6,            // how much of a two-colour glow the first colour takes
   glowMotion: 'beat',       // still | drift | beat | rush
   thickness: 0.35,
   spread: 0.5,
   brightness: 0.85,
 
+  artOn: true,
+  artMove: 0.7,
+  artDim: 0.12,
+  clock: true,
   place: 'desktop',          // desktop | saver | top
   saverWait: 3,              // minutes
 
+  players: ['spotify', 'apple', 'youtube', 'browser'],
   coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches
   displaysOff: [],
   fps: 60,
@@ -42,9 +51,10 @@ const ENUMS = {
   glowMotion: ['still', 'drift', 'beat', 'rush'],
   coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches'],
   fps: [30, 60],
+  iconLook: ['simple', 'emoji'],
   place: ['desktop', 'saver', 'top'],
 };
-const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [1, 30] };
+const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [1, 30], glowShare: [0.1, 0.9], artMove: [0, 1], artDim: [0, 0.8] };
 
 /** Keep only known keys with valid values, so a damaged file or a bad message can't break the app. */
 function clean(input) {

@@ -1,22 +1,20 @@
 'use strict';
 // Runs in its own thread: the Windows media calls block, and would freeze the app.
-const { parentPort } = require('worker_threads');
+const { parentPort, workerData } = require('worker_threads');
 const { SMTCMonitor } = require('@coooookies/windows-smtc-monitor');
+const { kind, tidy, Chooser } = require('./players');
 
-const isSpotify = (id) => /spotify/i.test(id || '');
-let sent = '';
-
+let sent = '', on = workerData?.players || ['spotify']; const chooser = new Chooser();
 function look() {
-  let s = null;
-  try { s = SMTCMonitor.getMediaSessions().find((x) => isSpotify(x.sourceAppId)) || null; }
+  let all, hit;
+  try { all = SMTCMonitor.getMediaSessions(); hit = chooser.pick(all, on); }
   catch (e) { parentPort.postMessage({ type: 'error', message: String(e && e.message || e) }); return; }
-  if (!s) { if (sent !== 'none') { sent = 'none'; parentPort.postMessage({ type: 'gone' }); } return; }
-  const m = s.media || {};
-  const key = [m.title, m.artist, m.albumTitle].join('\u0001');
+  if (!hit) { if (sent !== 'none') { sent = 'none'; parentPort.postMessage({ type: 'gone' }); } return; }
+  const s = hit.session, m = s.media || {}, t = tidy(hit.kind, m), key = [s.sourceAppId, t.title, t.artist, t.album].join('\u0001');
   const thumb = m.thumbnail && m.thumbnail.length ? m.thumbnail : null;
   const mark = key + '\u0001' + (thumb ? thumb.length : 0);     // the cover often arrives after the title
   const msg = {
-    type: 'state', key, title: m.title || '', artist: m.artist || m.albumArtist || '', album: m.albumTitle || '',
+    type: 'state', key, ...t, player: hit.kind, appId: s.sourceAppId, alone: all.length === 1,
     duration: s.timeline?.duration || 0, position: s.timeline?.position ?? NaN,
     updatedAt: s.lastUpdatedTime, playing: s.playback?.playbackStatus === 4,
   };
@@ -26,10 +24,11 @@ function look() {
 
 let soon = null;
 const nudge = () => { if (!soon) soon = setTimeout(() => { soon = null; look(); }, 30); };
+parentPort.on('message', (m) => { if (Array.isArray(m.players)) { on = m.players; look(); } });
 try {
   const monitor = new SMTCMonitor();
   for (const ev of ['session-media-changed', 'session-timeline-changed', 'session-playback-changed', 'session-added', 'session-removed']) {
-    monitor.on(ev, (id) => { if (isSpotify(id)) nudge(); });
+    monitor.on(ev, (id) => { if (kind(id)) nudge(); });
   }
 } catch (e) { parentPort.postMessage({ type: 'error', message: 'events: ' + String(e && e.message || e) }); }
 look();

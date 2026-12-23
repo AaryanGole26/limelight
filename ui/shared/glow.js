@@ -1,7 +1,7 @@
 // The light around the screen edge. Drawn at reduced size and stretched, because it is soft anyway.
 const VERT = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}';
 const FRAG = `precision highp float;
-uniform vec2 res; uniform float time, spin, surge, thick, spread, bright, level, radius;
+uniform vec2 res; uniform float time, spin, surge, thick, spread, bright, level, radius, share, two;
 uniform vec3 c0, c1, c2; uniform vec2 beat[4];
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 // Distance to the nearest edge, blended so that the corners have no crease.
@@ -27,7 +27,7 @@ void main(){
   float halo = exp(-d/soft)*smoothstep(mix(.12,.36,spread),0.,d);
   float i = core*(.85+.5*comet) + halo*mix(.18,.5,spread)*(.7+.5*drift+.9*swell+1.6*comet);
   float m1 = .5+.5*sin(a+time*.31+spin*2.4), m2 = .5+.5*sin(a*2.-time*.23+2.1+spin*4.8);
-  vec3 col = mix(mix(c0,c1,smoothstep(.15,.85,m1)), c2, smoothstep(.45,1.,m2)*.8);
+  vec3 col = mix(mix(c0,c1,smoothstep(share-.35,share+.35,m1)), c2, smoothstep(.45,1.,m2)*.8*(1.-two));
   col = mix(col, vec3(1.), core*(.12+.4*min(swell,1.)));
   i = clamp(i*bright,0.,1.);
   i *= smoothstep(.0,.02,i);
@@ -82,7 +82,7 @@ export class Glow {
     gl.viewport(0, 0, w, h);
     gl.uniform2f(this.u('res'), w, h); gl.uniform1f(this.u('time'), this.phase); gl.uniform1f(this.u('spin'), this.spin || 0); gl.uniform1f(this.u('surge'), Math.min(1, rush / 3.2)); gl.uniform1f(this.u('thick'), o.thickness);
     gl.uniform1f(this.u('spread'), o.spread); gl.uniform1f(this.u('bright'), o.brightness * this.shown); gl.uniform1f(this.u('level'), this.level);
-    gl.uniform1f(this.u('radius'), 0.03);
+    gl.uniform1f(this.u('radius'), 0.03); gl.uniform1f(this.u('share'), o.two ? o.share : 0.5); gl.uniform1f(this.u('two'), o.two ? 1 : 0);
     this.colors.forEach((c, i) => gl.uniform3fv(this.u('c' + i), c));
     const b = new Float32Array(8).fill(-1);
     if (beat) (o.beats || []).slice(-4).forEach((x, i) => { b[i * 2] = x.age; b[i * 2 + 1] = x.strength; });

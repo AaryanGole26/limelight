@@ -9,12 +9,13 @@ export function bright(hex, want = 0.62) {
 }
 export async function connect(onChange) {
   const s = await limelight.everything(); s.beats = []; s.level = 0; s.levelAt = 0; s.startedAt = performance.now(); let was = s.song.key + s.clock.playing;
-  for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays']) limelight.on(k, (d) => { s[k] = d; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });
+  for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'wall']) limelight.on(k, (d) => { s[k] = d; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });
   limelight.on('beat', (b) => { s.level = b.level; s.levelAt = performance.now(); if (b.beat) { s.beats.push({ at: performance.now(), strength: b.beat }); if (s.beats.length > 4) s.beats.shift(); onChange('beat', b.beat); } });
   s.position = () => s.clock.pos + (s.clock.playing ? (Date.now() - s.clock.at) / 1000 : 0);
   s.colors = () => s.song.palette || NEUTRAL;
   s.glowColors = () => { const { glowColor: m, glowA: a, glowB: b } = s.settings; return m === 'album' ? s.colors() : m === 'two' ? [a, b, a] : [a, a, a]; };
-  s.glowState = () => { const o = s.settings, now = performance.now(), live = s.levelAt && now - s.levelAt < 1500; return { since: (now - s.startedAt) / 1000, colors: s.glowColors(), motion: o.glowMotion, thickness: o.thickness, spread: o.spread, brightness: o.brightness, level: live ? s.level : 0, beats: s.beats.map((x) => ({ age: (now - x.at) / 1000, strength: x.strength })) }; };
-  s.lyricLook = () => { const o = s.settings; return { style: o.style, font: o.font, size: o.size, position: o.position, icons: o.icons, shade: o.shade, text: o.autoColor ? '#ffffff' : o.textColor, accent: o.autoColor ? bright(s.colors()[0], 0.5) : o.accentColor }; };
+  s.glowState = () => { const o = s.settings, now = performance.now(), live = s.levelAt && now - s.levelAt < 1500; return { two: o.glowColor === 'two', share: o.glowShare, since: (now - s.startedAt) / 1000, colors: s.glowColors(), motion: o.glowMotion, thickness: o.thickness, spread: o.spread, brightness: o.brightness, level: live ? s.level : 0, beats: s.beats.map((x) => ({ age: (now - x.at) / 1000, strength: x.strength })) }; };
+  s.artState = () => { const o = s.settings, live = s.levelAt && performance.now() - s.levelAt < 1500; return { playing: s.clock.playing, look: o.coverLook, amount: o.artMove * 1.5, level: live ? s.level : 0, dim: 1 - o.artDim }; };
+  s.lyricLook = () => { const o = s.settings; return { style: o.style, font: o.font, size: o.size, position: o.position, icons: o.icons, shade: o.shade, iconLook: o.iconLook, second: o.autoColor ? '' : o.secondColor, title: s.song.title, artist: s.song.artist, cover: s.song.cover, text: o.autoColor ? '#ffffff' : o.textColor, accent: o.autoColor ? bright(s.colors()[0], 0.5) : o.accentColor }; };
   return s;
 }

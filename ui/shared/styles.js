@@ -1,6 +1,9 @@
 // The lyric styles. Each one draws purely from the song position, so seeking always lands right.
 import { iconFor } from './icons.js';
 import { program, rgb } from './glow.js';
+import { GLYPHS } from './glyphs.js';
+
+let plainIcons = true;                                           // one-colour icons, or emoji
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const out3 = (x) => 1 - (1 - clamp(x)) ** 3;
 const inOut = (x) => { x = clamp(x); return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
@@ -8,7 +11,17 @@ const back = (x) => { x = clamp(x); const c = 1.9; return 1 + (c + 1) * (x - 1) 
 const LEAD = 0.18, FADE = 0.32;
 const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const chars = (s) => [...seg.segment(s)].map((x) => x.segment);
-const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (parent) parent.append(e); return e; };
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
+  if (text != null && plainIcons && GLYPHS[text] && / ic|^ic/.test(cls)) { const v = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path'); v.setAttribute('viewBox', '0 0 256 256'); p.setAttribute('d', GLYPHS[text]); v.append(p); e.append(v); e.classList.add('gl'); }
+  else if (text != null) e.textContent = text; if (parent) parent.append(e); return e; };
+const paths = new Map();
+/** Canvas text with its icon beside it. */
+function label(x, text, ic, X, Y, fs) {
+  if (!ic || !plainIcons || !GLYPHS[ic]) { x.fillText(text + (ic ? ' ' + ic : ''), X, Y); return; }
+  if (!paths.has(ic)) paths.set(ic, new Path2D(GLYPHS[ic])); const al = x.textAlign, tw = x.measureText(text).width, all = tw + fs * 1.15, left = al === 'center' ? X - all / 2 : al === 'right' ? X - all : X, top = x.textBaseline === 'middle' ? Y - fs * 0.5 : x.textBaseline === 'top' ? Y - fs * 0.06 : Y - fs * 0.84;
+  x.textAlign = 'left'; x.fillText(text, left, Y); x.textAlign = al; x.save(); x.translate(left + tw + fs * 0.2, top); x.scale(fs / 256, fs / 256); x.fill(paths.get(ic)); x.restore();
+}
 const rand = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export const FONTS = {
@@ -17,6 +30,8 @@ export const FONTS = {
   unbounded: { name: 'Unbounded', css: "'Unbounded LL','Nirmala UI','Segoe UI',sans-serif", k: 0.78 },
   fredoka: { name: 'Fredoka', css: "'Fredoka LL','Nirmala UI','Segoe UI',sans-serif" },
   mono: { name: 'JetBrains Mono', css: "'JetBrains LL',Consolas,'Nirmala UI',monospace", k: 0.88 },
+  playfair: { name: 'Playfair', css: "'Playfair LL','Nirmala UI',Georgia,serif" },
+  outfit: { name: 'Outfit', css: "'Outfit LL','Nirmala UI','Segoe UI',sans-serif" },
   system: { name: 'Windows default', css: "'Segoe UI Variable Display','Segoe UI','Nirmala UI',sans-serif" },
 };
 
@@ -55,7 +70,7 @@ class Sweep extends Lines {
     const size = 3.5 + 1.5 * e, below = ((prev ? this.nodes.get(k - 1)?.h : 0) || n.h) / 2 + n.h * 0.35 + 1.6, off = (1 - e) * below - l * n.h * 0.6;
     n.el.style.top = y * 100 + '%'; n.el.style.fontSize = size + 'em';
     n.el.style.transform = `translateY(calc(-50% + ${off / size}em))`;
-    n.el.style.opacity = waiting ? (rel === 1 ? 0.42 * soon * clamp((t - (prev ? prev.start : 0)) / 0.5) : 0) : clamp(0.42 * soon + e) * (1 - l) ** 2 * next;
+    n.row.style.color = waiting ? 'var(--second)' : ''; n.el.style.opacity = waiting ? (rel === 1 ? 0.42 * soon * clamp((t - (prev ? prev.start : 0)) / 0.5) : 0) : clamp(0.42 * soon + e) * (1 - l) ** 2 * next;
     for (const { x, hi, w } of n.words) {
       const p = clamp((t - w.start) / (w.end - w.start));
       hi.style.clipPath = `inset(-20% ${(1 - p) * 100}% -20% 0)`;
@@ -189,13 +204,13 @@ class Cascade extends Lines {
   build(line, k) {
     const n = el('div', 'n', this.s.root), col = el('div', 'col shadow', n); n.style.fontSize = '3.3em';
     const long = line.words.reduce((a, w, i, L) => (w.text.length > L[a].text.length ? i : a), 0);
-    const words = line.words.map((w, i) => { const r = rand(k * 17 + i), x = el('div', 'w' + (i === long ? ' block' : ''), col, w.text); const ic = this.s.icon(w); if (ic) el('span', 'ic', x, ic); x.style.fontSize = 0.82 + r * 0.75 + 'em'; return { x, w, dx: (rand(k * 29 + i) - 0.5) * 2.6 }; });
+    const words = line.words.map((w, i) => { const r = rand(k * 17 + i), x = el('div', 'w' + (i === long ? ' block' : ''), col, w.text); const ic = this.s.icon(w); if (ic) el('span', 'ic', x, ic); x.style.fontSize = 0.82 + r * 0.75 + 'em'; return { x, w, dx: (rand(k * 29 + i) - 0.5) * 2.6, rot: (rand(k * 41 + i) - 0.5) * 9 }; });
     const u = this.s.unit * 3.3; for (const q of words) q.mid = (q.x.offsetTop + q.x.offsetHeight / 2) / u; return { el: n, col, words };
   }
   paint(n, t) {
     const l = inOut((t - n.line.out) / 0.4); let y = n.words[0].mid; n.words.forEach((q, i) => { if (i) y += (q.mid - n.words[i - 1].mid) * inOut((t - q.w.start + 0.15) / 0.35); });
-    n.el.style.top = this.s.y * 100 + '%'; n.col.style.transform = `translateY(${-y - l * 0.8}em)`; n.el.style.opacity = 1 - l;
-    n.words.forEach(({ x, w, dx, mid }) => { const p = (t - w.start + 0.06) / 0.28, far = clamp((y - mid) / 5); x.style.opacity = clamp(p * 2.5) * (1 - far * 0.85); x.style.transform = `translate(${dx}em,${(1 - out3(p)) * -0.5}em) scale(${0.75 + 0.25 * back(p)})`; });
+    n.el.style.top = this.s.y * 100 + '%'; n.col.style.transform = `rotateY(${Math.sin(t * 0.45) * 16}deg) rotateX(${7 + Math.sin(t * 0.31) * 6}deg) rotateZ(${Math.sin(t * 0.23) * 2}deg) translateY(${-y - l * 0.8}em)`; n.col.style.transformOrigin = '50% 0'; n.el.style.opacity = 1 - l;
+    n.words.forEach(({ x, w, dx, rot, mid }) => { const p = (t - w.start + 0.06) / 0.28, far = clamp((y - mid) / 5); x.style.opacity = clamp(p * 2.5) * (1 - far * 0.85); x.style.transform = `translate(${dx}em,${(1 - out3(p)) * -0.5}em) rotate(${rot}deg) scale(${0.75 + 0.25 * back(p)})`; });
   }
 }
 class Lens extends Lines {
@@ -204,7 +219,7 @@ class Lens extends Lines {
   build(line) {
     const n = el('div', 'n', this.s.root), groups = []; n.style.fontSize = '5.4em';
     for (let i = 0; i < line.words.length;) { const left = line.words.length - i, take = left === 4 ? 2 : Math.min(3, left), ws = line.words.slice(i, i + take); i += take; const col = el('div', 'col shadow', n);
-      const cs = []; for (const w of ws) { const r = el('div', 'rw', col), g = chars(w.text), ic = this.s.icon(w); g.forEach((c) => cs.push({ c: el('span', 'c', r, c), w })); if (ic) cs.push({ c: el('span', 'c ic', r, ic), w }); } groups.push({ col, cs, from: ws[0].start }); }
+      const cs = [], bars = []; for (const w of ws) { const r = el('div', 'rw', col); bars.push({ b: el('i', 'hl', r), w }); const g = chars(w.text), ic = this.s.icon(w); g.forEach((c) => cs.push({ c: el('span', 'c', r, c), w })); if (ic) cs.push({ c: el('span', 'c ic', r, ic), w }); } groups.push({ col, cs, bars, from: ws[0].start }); }
     const u = this.s.unit * 5.4;
     groups.forEach((g, i) => { g.to = i + 1 < groups.length ? groups[i + 1].from - 0.06 : line.out; const W = g.col.offsetWidth, H = g.col.offsetHeight; for (const q of g.cs) { const p = q.c.parentElement; q.x = (q.c.offsetLeft + q.c.offsetWidth / 2 - W / 2) / u; q.y = (p.offsetTop + p.offsetHeight / 2 - H / 2) / u; } g.R = Math.max(1.9, ...g.cs.map((q) => Math.hypot(q.x, q.y))) * 1.08; });
     return { el: n, groups };
@@ -214,7 +229,8 @@ class Lens extends Lines {
     for (const g of n.groups) {
       const l = out3((t - g.to) / 0.22), live = t > g.from - 0.06 && l < 1; g.col.style.visibility = live ? 'visible' : 'hidden'; if (!live) continue; g.col.style.opacity = 1 - l; g.col.style.transform = `translate(-50%,-50%) scale(${1 + l * 0.15})`;
       const k = 0.62 + 0.16 * this.s.beat + 0.06 * Math.sin(t * 1.4), cx = Math.sin(t * 0.7) * 0.35, cy = Math.cos(t * 0.9) * 0.2;
-      for (const { c, w, x, y } of g.cs) { const p = (t - w.start + 0.05) / 0.24, X = x - cx, Y = y - cy, r = Math.min(1, Math.hypot(X, Y) / g.R), m = 1 - r * r, z = 0.76 + k * 0.85 * m, pull = k * 0.3 * m; c.style.transform = `translate(${X * pull}em,${Y * pull}em) rotate(${clamp(X * Y * 6, -16, 16)}deg) skewX(${clamp(-X * Y * 5, -12, 12)}deg) scale(${z * (0.6 + 0.4 * back(p))})`; c.style.opacity = clamp(p * 2.4); }
+      for (const { b, w } of g.bars) { const on = clamp((t - w.start) / 0.16), off = clamp((t - Math.max(w.end, w.start + 0.35)) / 0.2); b.style.transform = `perspective(9em) rotateX(${-16 + 6 * Math.sin(t)}deg) scale(${(0.86 + 0.14 * out3(on)) * 1.08},${1 - off})`; b.style.opacity = on * (1 - off); }
+      for (const { c, w, x, y } of g.cs) { const p = (t - w.start + 0.05) / 0.24, X = x - cx, Y = y - cy, r = Math.min(1, Math.hypot(X, Y) / g.R), m = 1 - r * r, z = 0.76 + k * 0.85 * m, pull = k * 0.3 * m; c.style.transform = `translate(${X * pull}em,${Y * pull}em) rotate(${clamp(X * Y * 6, -16, 16)}deg) skewX(${clamp(-X * Y * 5, -12, 12)}deg) scale(${z * (0.6 + 0.4 * back(p))})`; c.style.opacity = clamp(p * 2.4); c.style.color = t >= w.start && t < Math.max(w.end, w.start + 0.35) + 0.08 ? 'var(--on-accent)' : ''; c.style.textShadow = c.style.color ? 'none' : ''; }
     }
   }
 }
@@ -227,7 +243,7 @@ class Branch {
     x.shadowColor = `rgba(0,0,0,${this.s.shade})`; x.shadowBlur = u * 0.9 * dpr; x.lineCap = 'round'; const from = t - (X0 - W * 0.06) / v; const g = x.createLinearGradient(W * 0.06, 0, W * 0.22, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, ink); x.strokeStyle = g; x.lineWidth = 0.3 * u; x.beginPath(); for (let T = from; T <= t; T += 0.06) x.lineTo(px(T), y(T)); x.lineTo(px(t), y(t)); x.stroke();
     x.font = `640 ${2.7 * u}px ${this.s.font}`; x.textAlign = 'center';
     for (const { w, i, slot } of this.all) { if (w.start > t || w.start < from) continue; const X = px(w.start), y0 = y(w.start), p = (t - w.start) / 0.4, e = back(p), up = slot % 2 ? 1 : -1, len = (slot < 2 ? 5.2 : 10.4) * u * e, lean = (rand(i) - 0.5) * 3 * u, tx = X + lean, ty = y0 + up * len; const now = t < w.end + 0.1; x.globalAlpha = fade(X) * clamp(p * 3);
-      x.strokeStyle = ink; x.lineWidth = 0.18 * u; x.beginPath(); x.moveTo(X, y0); x.quadraticCurveTo(X + lean * 0.1, y0 + up * len * 0.6, tx, ty); x.stroke(); x.fillStyle = now ? acc : ink; x.beginPath(); x.arc(tx, ty, (0.45 + (now ? 0.35 : 0)) * u, 0, 7); x.fill(); x.textBaseline = up < 0 ? 'alphabetic' : 'top'; const ic = this.s.icon(w); x.fillText(w.text + (ic ? ' ' + ic : ''), tx, ty + up * 1.1 * u); }
+      x.strokeStyle = ink; x.lineWidth = 0.18 * u; x.beginPath(); x.moveTo(X, y0); x.quadraticCurveTo(X + lean * 0.1, y0 + up * len * 0.6, tx, ty); x.stroke(); x.fillStyle = now ? acc : ink; x.beginPath(); x.arc(tx, ty, (0.45 + (now ? 0.35 : 0)) * u, 0, 7); x.fill(); x.textBaseline = up < 0 ? 'alphabetic' : 'top'; const ic = this.s.icon(w); label(x, w.text, ic, tx, ty + up * 1.1 * u, 2.7 * u); }
     x.globalAlpha = 1; x.fillStyle = acc; x.beginPath(); x.arc(px(t), y(t), (0.7 + 0.5 * this.s.beat) * u, 0, 7); x.fill();
   }
 }
@@ -242,7 +258,7 @@ class Web extends Lines {
     x.shadowColor = `rgba(0,0,0,${this.s.shade})`; x.shadowBlur = u * n.dpr; x.strokeStyle = ink; x.lineCap = 'round'; x.lineWidth = 0.14 * u; const spokes = out3((t - line.start + LEAD) / 0.6); x.globalAlpha = 0.75 * (1 - l); x.beginPath(); for (let i = 0; i < N; i++) { x.moveTo(cx, cy); const [X, Y] = at(i, spokes); x.lineTo(X, Y); } x.stroke();
     const turns = 5, total = turns * N * prog; x.lineWidth = 0.1 * u; x.beginPath(); for (let s = 0; s < total; s++) { const f0 = 0.16 + (s / (turns * N)) * 0.76, f1 = 0.16 + ((s + 1) / (turns * N)) * 0.76, [X0, Y0] = at(s, f0), [X1, Y1] = at(s + 1, f1), e = Math.min(1, total - s), mx = (X0 + X1) / 2 + (cx - (X0 + X1) / 2) * 0.1, my = (Y0 + Y1) / 2 + (cy - (Y0 + Y1) / 2) * 0.1; x.moveTo(X0, Y0); if (e >= 1) x.quadraticCurveTo(mx, my, X1, Y1); else x.lineTo(X0 + (X1 - X0) * e, Y0 + (Y1 - Y0) * e); } x.stroke();
     x.font = `680 ${3 * u}px ${this.s.font}`; x.textBaseline = 'middle'; let sx = cx, sy = cy, sa = 0;
-    L.forEach((w, i) => { const p = (t - w.start + 0.05) / 0.25, [X, Y] = at(i, 1.0), go = inOut((t - w.start + 0.22) / 0.24); sa = go > 0 ? Math.atan2(Y - sy, X - sx) : sa; sx += (X - sx) * go; sy += (Y - sy) * go; if (p <= 0) return; const c = Math.cos(a(i)); x.globalAlpha = clamp(p * 2) * (1 - l); x.textAlign = c > 0.35 ? 'left' : c < -0.35 ? 'right' : 'center'; x.fillStyle = t < w.end + 0.1 ? acc : ink; const ic = this.s.icon(w); x.fillText(w.text + (ic ? ' ' + ic : ''), X + c * 2 * u, Y + Math.sin(a(i)) * 2.4 * u); });
+    L.forEach((w, i) => { const p = (t - w.start + 0.05) / 0.25, [X, Y] = at(i, 1.0), go = inOut((t - w.start + 0.22) / 0.24); sa = go > 0 ? Math.atan2(Y - sy, X - sx) : sa; sx += (X - sx) * go; sy += (Y - sy) * go; if (p <= 0) return; const c = Math.cos(a(i)); x.globalAlpha = clamp(p * 2) * (1 - l); x.textAlign = c > 0.35 ? 'left' : c < -0.35 ? 'right' : 'center'; x.fillStyle = t < w.end + 0.1 ? acc : ink; const ic = this.s.icon(w); label(x, w.text, ic, X + c * 2 * u, Y + Math.sin(a(i)) * 2.4 * u, 3 * u); });
     x.globalAlpha = 1 - l; x.save(); x.translate(sx, sy); x.rotate(sa + Math.PI / 2); x.fillStyle = acc; x.strokeStyle = acc; x.lineWidth = 0.24 * u; const b = 1 + 0.25 * this.s.beat; x.beginPath(); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const k = (i - 1.5) * 0.75 * u, q = Math.sin(t * 16 + i * 2 + s) * 0.22 * u; x.moveTo(0, k * 0.3); x.lineTo(s * 1.25 * u * b, k + q - 0.35 * u); x.lineTo(s * 2 * u * b, k * 1.7 + q); } x.stroke(); x.beginPath(); x.ellipse(0, 0.75 * u, 0.72 * u * b, 0.95 * u * b, 0, 0, 7); x.fill(); x.beginPath(); x.arc(0, -0.45 * u, 0.5 * u, 0, 7); x.fill(); x.restore(); x.globalAlpha = 1;
   }
 }
@@ -272,6 +288,43 @@ class Satin extends Phrases {
   constructor(s) { super(s); this.fs = 5; this.max = 5; }
   paint(n, t) { n.el.style.top = this.s.y * 100 + '%'; for (const g of n.groups) { const l = inOut((t - g.to + 0.05) / 0.5), live = t > g.from - 0.2 && l < 1; g.p.style.visibility = live ? 'visible' : 'hidden'; if (!live) continue; g.p.style.transform = `translate(-50%,-50%) scale(${1 + 0.012 * (t - g.from)},1)`; g.p.style.opacity = 1 - l; const sm = l * 0.22; g.p.style.filter = sm > 0.004 ? `blur(${sm}em)` : 'none';
     for (const { x, i, w } of g.words) { const p = clamp((t - w.start + 0.18) / Math.max(0.5, (w.end - w.start) * 1.3)), a = -60 + 160 * p; const m = p >= 1 ? 'none' : `linear-gradient(90deg,#000 ${a}%,transparent ${a + 60}%)`; x.style.maskImage = m; const e = out3(p); x.style.transform = `translateX(${(1 - e) * 0.3}em) scaleX(${1.18 - 0.18 * e})`; x.style.color = `color-mix(in oklab,var(--accent) ${(1 - p) * 85}%,var(--text))`; if (i) i.style.opacity = clamp((p - 0.5) * 2); } } }
+}
+class Alerts {
+  // Every line arrives as a notification and pushes the older ones down.
+  constructor(s) { this.s = s; this.box = el('div', 'alerts', s.root); this.box.style.fontSize = '1.9em'; this.nodes = new Map(); }
+  frame(t, i) {
+    const a = Math.max(0, i - 3); for (const [k, n] of this.nodes) if (k < a || k > i) { n.c.remove(); this.nodes.delete(k); }
+    this.box.style.top = this.s.y < 0.4 ? '9%' : this.s.y > 0.6 ? '56%' : '30%'; this.box.style.opacity = this.s.quiet(t, i); const p = out3((t - this.s.lines[i].start + LEAD) / 0.45);
+    for (let k = a; k <= i; k++) { const line = this.s.lines[k]; let n = this.nodes.get(k); if (!n) { const c = el('div', 'card', this.box), im = el('div', 'im', c); if (this.s.o.cover) im.style.backgroundImage = `url("${this.s.o.cover}")`; const m = el('div', 'm', c), h = el('div', 'h', m); el('b', '', h, this.s.o.title || 'Now singing'); const when = el('span', '', h); const b = el('div', 'tx', m); const ws = line.words.map((w) => { const x = el('span', '', b, w.text + (w.glue ? '' : ' ')); const ic = this.s.icon(w); if (ic) { el('span', 'ic', x, ic); x.append(' '); } return { x, w }; }); n = { c, ws, when }; this.nodes.set(k, n); }
+      const pos = i - k - (1 - p) * (k === i ? 1 : 1), age = Math.round(t - line.start), dp = Math.max(0, pos); n.when.textContent = age < 3 ? 'now' : age + 's'; n.c.style.transform = `translateY(${pos * 4.75}em) scale(${(k === i ? 0.86 + 0.14 * p : 1) - dp * 0.035})`; n.c.style.opacity = k === i ? p : 1 - dp * 0.27; n.c.style.zIndex = 9 - (i - k); for (const { x, w } of n.ws) x.style.opacity = t > w.start - 0.05 ? 1 : 0.38; }
+  }
+}
+class Payments {
+  // The song as a list of payments. A line costs ten rupees a word, and the total climbs as it is sung.
+  constructor(s) { this.s = s; this.box = el('div', 'pay', s.root); this.box.style.fontSize = '1.9em'; const h = el('div', 'top', this.box); el('span', '', h, 'Spent on this song'); this.sum = el('b', '', h); this.list = el('div', 'list', this.box); this.nodes = new Map(); }
+  frame(t, i) {
+    const a = Math.max(0, i - 3); for (const [k, n] of this.nodes) if (k < a || k > i) { n.r.remove(); this.nodes.delete(k); }
+    this.box.style.top = this.s.y < 0.4 ? '8%' : this.s.y > 0.6 ? '44%' : '26%'; this.box.style.opacity = this.s.quiet(t, i); let sum = 0; for (let k = 0; k <= i; k++) for (const w of this.s.lines[k].words) if (t >= w.start) sum += 10; const st = '₹' + sum.toLocaleString('en-IN'); if (this.sum.textContent !== st) this.sum.textContent = st; const p = out3((t - this.s.lines[i].start + LEAD) / 0.4);
+    for (let k = a; k <= i; k++) { const line = this.s.lines[k]; let n = this.nodes.get(k); if (!n) { const r = el('div', 'row', this.list), o = el('div', 'dot', r, chars(line.text.replace(/[^\p{L}\p{N}]/gu, '') || '?')[0].toUpperCase()); o.style.filter = `hue-rotate(${(k * 47) % 120 - 60}deg)`; const x = el('div', 'tx', r), ws = line.words.map((w) => { const e = el('span', '', x, w.text + (w.glue ? '' : ' ')); const ic = this.s.icon(w); if (ic) { el('span', 'ic', e, ic); e.append(' '); } return { e, w }; }); const v = el('b', '', r); n = { r, ws, v }; this.nodes.set(k, n); }
+      const pos = i - k - (1 - p); n.r.style.transform = `translateY(${pos * 3.5}em)`; n.r.style.opacity = k === i ? p : 1 - Math.max(0, pos) * 0.27; n.v.textContent = '−₹' + line.words.filter((w) => t >= w.start).length * 10; for (const { e, w } of n.ws) e.style.opacity = t > w.start - 0.05 ? 1 : 0.38; }
+  }
+}
+class Route {
+  // A walk through a made-up town. Each line is one stretch of the way and drops a pin where it ends.
+  constructor(s) { this.s = s; this.c = el('canvas', '', s.root); this.x = this.c.getContext('2d'); let x = 0, y = 0; this.legs = s.lines.map((_, k) => { const r = rand(k * 7.3), a = [x, y], dx = 1 + Math.floor(rand(k * 3.1) * 2), dy = r < 0.42 ? 1 : r < 0.72 ? -1 : 0; const mid = r > 0.5 ? [x + dx, y] : [x, y + dy]; x += dx; y += dy; return [a, mid, [x, y]]; }); }
+  at(k, p) { const [a, m, b] = this.legs[k], d1 = Math.abs(m[0] - a[0]) * 1.5 + Math.abs(m[1] - a[1]), d2 = Math.abs(b[0] - m[0]) * 1.5 + Math.abs(b[1] - m[1]), d = p * (d1 + d2), f = d <= d1 ? [a, m, d1 ? d / d1 : 0] : [m, b, d2 ? (d - d1) / d2 : 0]; return [f[0][0] + (f[1][0] - f[0][0]) * f[2], f[0][1] + (f[1][1] - f[0][1]) * f[2], d > d1]; }
+  frame(t, i) {
+    const { w: W, h: H, unit: u } = this.s, dpr = Math.min(1.5, devicePixelRatio || 1), x = this.x; if (this.c.width !== Math.round(W * dpr)) { this.c.width = Math.round(W * dpr); this.c.height = Math.round(H * dpr); } x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H); const css = getComputedStyle(this.s.root), acc = css.getPropertyValue('--accent').trim(), cw = 66 * u, ch = 35 * u, cx = W / 2, cy = clamp(this.s.y * H, ch / 2 + 2 * u, H - ch / 2 - 2 * u), gx = 12 * u, gy = 8 * u, L = this.s.lines[i];
+    const p = inOut((t - L.start + LEAD) / Math.max(0.6, L.words.at(-1).end - L.start + LEAD)), me = this.at(i, p); this.cam ??= [me[0], me[1]]; const e = 1 - Math.exp(-this.s.dt * 2.5); if (Math.abs(me[0] - this.cam[0]) > 4) this.cam = [me[0], me[1]]; this.cam[0] += (me[0] - this.cam[0]) * e; this.cam[1] += (me[1] - this.cam[1]) * e; const P = (q) => [cx + (q[0] - this.cam[0]) * gx, cy - 3 * u + (q[1] - this.cam[1]) * gy];
+    x.globalAlpha = this.s.quiet(t, i); x.save(); x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 3 * u * dpr; x.fillStyle = '#20262f'; x.beginPath(); x.roundRect(cx - cw / 2, cy - ch / 2, cw, ch, 2.4 * u); x.fill(); x.restore(); x.save(); x.beginPath(); x.roundRect(cx - cw / 2, cy - ch / 2, cw, ch, 2.4 * u); x.clip();
+    const X0 = Math.floor(this.cam[0]) - 4, Y0 = Math.floor(this.cam[1]) - 4; for (let a = X0; a < X0 + 9; a++) for (let b = Y0; b < Y0 + 9; b++) { const h = rand(a * 12.9 + b * 78.2), [X, Y] = P([a, b]); x.fillStyle = h > 0.86 ? '#2f4a3b' : h < 0.07 ? '#2b4256' : h > 0.5 ? '#2a313c' : '#272e38'; x.fillRect(X + 0.7 * u, Y + 0.7 * u, gx - 1.4 * u, gy - 1.4 * u); if (h > 0.2 && h < 0.8) { x.fillStyle = 'rgba(255,255,255,.035)'; for (let q = 0; q < 3; q++) x.fillRect(X + (1.6 + q * 3) * u, Y + (1.5 + (rand(h * 99 + q) > 0.5 ? 2.6 : 0)) * u, 2.2 * u, 2 * u); } }
+    x.strokeStyle = '#3b4552'; x.lineWidth = 1.5 * u; x.beginPath(); { const [X, Y] = P([X0, this.cam[1] * 0 + 1.5]); x.moveTo(cx - cw, Y + (X - cx) * 0); x.moveTo(...P([X0, X0 * 0.4 + 2])); x.lineTo(...P([X0 + 9, (X0 + 9) * 0.4 + 2])); } x.stroke();
+    x.lineJoin = x.lineCap = 'round'; const trail = () => { x.beginPath(); for (let k = Math.max(0, i - 4); k <= i; k++) { const [a, m, b] = this.legs[k]; if (k === Math.max(0, i - 4)) x.moveTo(...P(a)); if (k < i) { x.lineTo(...P(m)); x.lineTo(...P(b)); } else { if (me[2]) x.lineTo(...P(m)); x.lineTo(...P(me)); } } x.stroke(); }; x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 1.7 * u; trail(); x.strokeStyle = acc; x.lineWidth = 0.95 * u; trail();
+    for (let k = Math.max(0, i - 4); k < i; k++) { const [X, Y] = P(this.legs[k][2]), s = back((t - this.s.lines[k + 1].start + LEAD) / 0.35); x.save(); x.translate(X, Y); x.scale(s, s); x.fillStyle = '#fff'; x.beginPath(); x.arc(0, -2.5 * u, 1.35 * u, Math.PI * 0.82, Math.PI * 0.18); x.lineTo(0, 0); x.closePath(); x.fill(); x.fillStyle = acc; x.beginPath(); x.arc(0, -2.5 * u, 0.6 * u, 0, 7); x.fill(); x.restore(); }
+    const [X, Y] = P(me); x.fillStyle = acc; x.globalAlpha *= 0.25; x.beginPath(); x.arc(X, Y, (2 + this.s.beat * 1.6) * u, 0, 7); x.fill(); x.globalAlpha = this.s.quiet(t, i); x.fillStyle = '#fff'; x.beginPath(); x.arc(X, Y, 1.05 * u, 0, 7); x.fill(); x.fillStyle = acc; x.beginPath(); x.arc(X, Y, 0.7 * u, 0, 7); x.fill();
+    const g = x.createLinearGradient(0, cy + ch / 2 - 13 * u, 0, cy + ch / 2); g.addColorStop(0, 'rgba(16,19,25,0)'); g.addColorStop(0.45, 'rgba(16,19,25,.9)'); g.addColorStop(1, 'rgba(16,19,25,.97)'); x.fillStyle = g; x.fillRect(cx - cw / 2, cy + ch / 2 - 13 * u, cw, 13 * u); let fs = 3.3 * u; x.font = `660 ${fs}px ${this.s.font}`; const icw = (w) => (this.s.icon(w) ? fs * 1.25 : 0), full = L.words.reduce((q, w) => q + x.measureText(w.text + (w.glue ? '' : ' ')).width + icw(w), 0); if (full > cw - 6 * u) { fs *= (cw - 6 * u) / full; x.font = `660 ${fs}px ${this.s.font}`; } x.textBaseline = 'alphabetic'; x.textAlign = 'left'; let q = cx - cw / 2 + 3 * u; for (const w of L.words) { x.fillStyle = t >= w.start && t < w.end + 0.05 ? acc : `rgba(255,255,255,${t >= w.start ? 1 : 0.36})`; label(x, w.text, this.s.icon(w), q, cy + ch / 2 - 3.1 * u, fs); q += x.measureText(w.text + (w.glue ? '' : ' ')).width + icw(w); }
+    x.restore(); x.globalAlpha = 1;
+  }
 }
 class Dust {
   // Words made of loose grains. They gather for each phrase and move aside for the mouse pointer.
@@ -344,36 +397,40 @@ class Rose extends Dust {
 }
 
 export const STYLES = {
-  sweep: { name: 'Sweep', about: 'One line that fills with colour as it is sung, with the next line waiting below.', make: Sweep },
-  stack: { name: 'Stack', about: 'Two or three huge words piled up, switching sides as they go.', make: Stack },
-  punch: { name: 'Punch', about: 'One word at a time, as big as it will go.', make: Punch },
-  focus: { name: 'Focus', about: 'Words sharpen into view, then blur away together.', make: Focus },
-  chat: { name: 'Chat', about: 'The song as a conversation, one bubble per line.', make: Chat },
-  terminal: { name: 'Terminal', about: 'Lines typed into a console, stamped with their time in the song.', make: Terminal },
-  reel: { name: 'Reel', about: 'Letters roll into place from above and below.', make: Reel },
-  wall: { name: 'Wall', about: 'The song painted on a slowly turning wall, letter by letter.', make: Wall },
-  stars: { name: 'Stars', about: 'A line travels from word to word and lights each one.', make: Stars },
-  dust: { name: 'Dust', about: 'Words made of loose grains that move aside for your pointer.', make: Dust },
-  cascade: { name: 'Cascade', about: 'Words step down the screen at different sizes, with the longest one in a solid block.', make: Cascade },
-  lens: { name: 'Lens', about: 'Words seen through a round lens that swells with the beat.', make: Lens },
-  branch: { name: 'Branch', about: 'One long stem grows with the song, and every word sprouts a twig.', make: Branch },
-  web: { name: 'Web', about: 'A spider spins a web for each line, stopping at every word.', make: Web },
-  poster: { name: 'Poster', about: 'A block of capitals with every line stretched to the same width.', make: Poster },
-  glide: { name: 'Glide', about: 'Short phrases slide through while a band of light crosses them.', make: Glide },
-  satin: { name: 'Satin', about: 'Words wiped in with a long, soft edge.', make: Satin },
-  vinyl: { name: 'Vinyl', about: 'A turning record made of grains, with the words in front. It parts around your pointer.', make: Vinyl },
-  rose: { name: 'Rose', about: 'A rose made of grains, turning on its stem behind the words. It parts around your pointer.', make: Rose },
+  sweep: { cat: 'type', name: 'Sweep', about: 'One line that fills with colour as it is sung, with the next line waiting below.', make: Sweep },
+  stack: { cat: 'type', name: 'Stack', about: 'Two or three huge words piled up, switching sides as they go.', make: Stack },
+  punch: { cat: 'type', name: 'Punch', about: 'One word at a time, as big as it will go.', make: Punch },
+  focus: { cat: 'type', name: 'Focus', about: 'Words sharpen into view, then blur away together.', make: Focus },
+  chat: { cat: 'phone', name: 'Chat', about: 'The song as a conversation, one bubble per line.', make: Chat },
+  terminal: { cat: 'scene', name: 'Terminal', about: 'Lines typed into a console, stamped with their time in the song.', make: Terminal },
+  reel: { cat: 'type', name: 'Reel', about: 'Letters roll into place from above and below.', make: Reel },
+  wall: { cat: 'type', name: 'Wall', about: 'The song painted on a slowly turning wall, letter by letter.', make: Wall },
+  stars: { cat: 'scene', name: 'Stars', about: 'A line travels from word to word and lights each one.', make: Stars },
+  dust: { cat: 'grain', name: 'Dust', about: 'Words made of loose grains that move aside for your pointer.', make: Dust },
+  cascade: { cat: 'type', name: 'Cascade', about: 'Words step down the screen at different sizes, with the longest one in a solid block.', make: Cascade },
+  lens: { cat: 'type', name: 'Lens', about: 'Words seen through a round lens that swells with the beat.', make: Lens },
+  branch: { cat: 'scene', name: 'Branch', about: 'One long stem grows with the song, and every word sprouts a twig.', make: Branch },
+  web: { cat: 'scene', name: 'Web', about: 'A spider spins a web for each line, stopping at every word.', make: Web },
+  poster: { cat: 'type', name: 'Poster', about: 'A block of capitals with every line stretched to the same width.', make: Poster },
+  glide: { cat: 'type', name: 'Glide', about: 'Short phrases slide through while a band of light crosses them.', make: Glide },
+  satin: { cat: 'type', name: 'Satin', about: 'Words wiped in with a long, soft edge.', make: Satin },
+  vinyl: { cat: 'grain', name: 'Vinyl', about: 'A turning record made of grains, with the words in front. It parts around your pointer.', make: Vinyl },
+  rose: { cat: 'grain', name: 'Rose', about: 'A rose made of grains, turning on its stem behind the words. It parts around your pointer.', make: Rose },
+  alerts: { cat: 'phone', name: 'Alerts', about: 'Each line arrives as a notification, with the cover beside it.', make: Alerts },
+  payments: { cat: 'phone', name: 'Payments', about: 'The song as a list of payments, ten rupees a word.', make: Payments },
+  route: { cat: 'phone', name: 'Route', about: 'A walk through a made-up town that drops a pin after every line.', make: Route },
 };
+export const CATEGORIES = { type: 'Moving type', scene: 'Scenes', phone: 'Phone', grain: 'Grains' };
 
 function readable(hex) { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#14131a' : '#ffffff'; }
 
 export class LyricStage {
   constructor(root) { this.host = root; this.lines = []; this.o = {}; this.beat = 0; this.pointer = null; this.dt = 0.016; new ResizeObserver(() => this.reset()).observe(root); }
-  options(o) { const was = JSON.stringify(this.o); this.o = { ...this.o, ...o }; if (JSON.stringify(this.o) !== was) { const k = ['style', 'font', 'size', 'position', 'icons']; const old = JSON.parse(was); if (!this.root || k.some((q) => old[q] !== this.o[q])) this.reset(); else this.paint(); } }
+  options(o) { const was = JSON.stringify(this.o); this.o = { ...this.o, ...o }; if (JSON.stringify(this.o) !== was) { const k = ['style', 'font', 'size', 'position', 'icons', 'iconLook', 'cover', 'title']; const old = JSON.parse(was); if (!this.root || k.some((q) => old[q] !== this.o[q])) this.reset(); else this.paint(); } }
   setLines(lines) { this.lines = (lines || []).map((l, i, a) => ({ ...l, out: Math.min(l.end, i + 1 < a.length ? a[i + 1].start - LEAD : Infinity), ph: null })); this.reset(); }
-  paint() { const r = this.root; if (!r) return; const o = this.o; r.style.setProperty('--text', o.text || '#ffffff'); r.style.setProperty('--accent', o.accent || '#d8ff5e'); r.style.setProperty('--on-accent', readable(o.accent || '#d8ff5e')); r.style.setProperty('--shade', o.shade ?? 0.35); this.shade = o.shade ?? 0.35; }
+  paint() { const r = this.root; if (!r) return; const o = this.o; r.style.setProperty('--text', o.text || '#ffffff'); r.style.setProperty('--accent', o.accent || '#d8ff5e'); r.style.setProperty('--on-accent', readable(o.accent || '#d8ff5e')); r.style.setProperty('--second', o.second || o.text || '#ffffff'); r.style.setProperty('--shade', o.shade ?? 0.35); this.shade = o.shade ?? 0.35; }
   reset() {
-    this.style?.end?.(); this.style = null; this.root?.remove(); this.w = this.host.clientWidth; this.h = this.host.clientHeight; const f = FONTS[this.o.font] || FONTS.bricolage, key = STYLES[this.o.style] ? this.o.style : 'sweep'; if (!this.w || !this.h) { this.root = null; return; }
+    plainIcons = this.o.iconLook !== 'emoji'; this.style?.end?.(); this.style = null; this.root?.remove(); this.w = this.host.clientWidth; this.h = this.host.clientHeight; const f = FONTS[this.o.font] || FONTS.bricolage, key = STYLES[this.o.style] ? this.o.style : 'sweep'; if (!this.w || !this.h) { this.root = null; return; }
     this.unit = Math.min(this.w / 110, this.h / 62) * (this.o.size || 1) * (key === 'terminal' ? 1 : f.k || 1); this.y = anchor[this.o.position] ?? 0.5; this.font = f.css;
     this.root = el('div', 'ly st-' + key, this.host); this.root.style.setProperty('--u', this.unit); this.root.style.setProperty('--face', f.css); this.paint(); this.style = new STYLES[key].make(this); this.idx = -1;
   }

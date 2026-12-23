@@ -9,6 +9,10 @@ const { palette } = require('./core/palette');
 const { Playhead } = require('./core/clock');
 const { Saver } = require('./core/saver');
 const desktop = require('./core/desktop');
+const wallpaper = require('./core/wallpaper');
+const { Covers } = require('./core/cover');
+const { NAMES } = require('./core/players');
+const { Remote } = require('./core/remote');
 const demo = require('./core/demo');
 
 const DEMO = process.argv.includes('--demo');
@@ -21,14 +25,16 @@ app.commandLine.appendSwitch('disable-component-update');           // no backgr
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let settings, lyrics, tray, panel, listener, worker, blocker = null, quitting = false;
+let settings, lyrics, covers, tray, player, panel, listener, worker, blocker = null, quitting = false;
 const overlays = new Map();
 const head = new Playhead();
 const song = { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' };
 let words = { status: 'idle', lines: [], wordLevel: false };
 let sound = { ok: false, note: 'Not started' };
 let link = { ok: true, note: '' };
-let lookup = null, demoTimer = null;
+let lookup = null, demoTimer = null, coverLookup = null;
+let wall = { ok: true, note: '' };
+const arts = new Map();                                          // display id → window with the moving cover
 
 let logFile;
 function log(...a) {
@@ -39,12 +45,12 @@ function log(...a) {
 process.on('uncaughtException', (e) => log('error', e && e.stack || e));
 process.on('unhandledRejection', (e) => log('rejection', e && e.stack || e));
 
-const everyone = () => [...overlays.values(), panel, listener].filter((w) => w && !w.isDestroyed());
+const everyone = () => [...overlays.values(), ...arts.values(), player, panel, listener].filter((w) => w && !w.isDestroyed());
 const send = (w, ch, data) => { if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send(ch, data); };
 const cast = (ch, data) => everyone().forEach((w) => send(w, ch, data));
 const clock = () => ({ pos: head.pos, at: head.at, playing: head.playing });
 const displays = () => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Display ${i + 1}`, main: d.id === main, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) })); };
-const everything = () => ({ settings: settings.data, song, clock: clock(), words, sound, link, displays: displays(), version: app.getVersion(), windows: WIN, demo: song.source === 'demo' });
+const everything = () => ({ settings: settings.data, song, clock: clock(), words, sound, link, wall, displays: displays(), version: app.getVersion(), windows: WIN, demo: song.source === 'demo' });
 
 /* ---------- windows ---------- */
 const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
@@ -58,12 +64,21 @@ function lock(win) {
 function openPanel() {
   if (panel && !panel.isDestroyed()) { if (panel.isMinimized()) panel.restore(); panel.show(); panel.focus(); return; }
   panel = new BrowserWindow({
-    width: 1080, height: 720, minWidth: 900, minHeight: 620, show: false, title: 'Limelight', backgroundColor: '#17151d', icon: path.join(__dirname, 'assets', 'icon.png'),
-    titleBarStyle: 'hidden', titleBarOverlay: WIN ? { color: '#00000000', symbolColor: '#cfcad8', height: 40 } : false, webPreferences,
+    width: 1220, height: 780, minWidth: 980, minHeight: 640, show: false, title: 'Limelight', backgroundColor: '#0e0c13', icon: path.join(__dirname, 'assets', 'icon.png'),
+    titleBarStyle: 'hidden', titleBarOverlay: WIN ? { color: '#00000000', symbolColor: '#ffffff', height: 52 } : false, webPreferences,
   });
   panel.removeMenu(); lock(panel); panel.loadURL(page('panel'));
   panel.once('ready-to-show', () => panel.show());
   panel.on('closed', () => { panel = null; });
+  if (WIN) remote.start();                                       // ready for the first jump
+}
+const remote = new Remote({ log });
+/** The full-screen player. */
+function openPlayer() {
+  if (player && !player.isDestroyed()) { player.focus(); return; }
+  const at = panel && !panel.isDestroyed() ? panel.getBounds() : screen.getPrimaryDisplay().bounds, b = screen.getDisplayMatching(at).bounds;
+  player = new BrowserWindow({ ...b, fullscreen: true, frame: false, show: false, title: 'Limelight player', backgroundColor: '#0b0a0f', icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences });
+  player.removeMenu(); lock(player); player.loadURL(page('player')); player.once('ready-to-show', () => player.show()); player.on('closed', () => { player = null; });
 }
 function openOverlay(d) {
   const win = new BrowserWindow({
@@ -78,6 +93,8 @@ function openOverlay(d) {
 }
 function syncDisplays() {
   const now = new Map(screen.getAllDisplays().map((d) => [String(d.id), d]));
+  for (const w of arts.values()) if (!w.isDestroyed()) w.destroy();
+  arts.clear();                                                  // sizes may have changed: rebuilt by the next check
   for (const [id, w] of overlays) if (!now.has(id) || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); overlays.delete(id); }
   for (const [id, d] of now) {
     const off = settings.data.displaysOff.includes(id), w = overlays.get(id);
@@ -107,13 +124,14 @@ function level(w, want) {
 function tell(w, state) { const k = JSON.stringify(state); if (w.told !== k) { w.told = k; send(w, 'place', state); } }
 function showOverlays() {
   const { place, lyricsOn, glowOn } = settings.data, away = place === 'saver';
-  const want = song.source !== 'none' && (lyricsOn || glowOn) && (!away || saver.on);
+  const want = song.source !== 'none' && (lyricsOn || glowOn || (away && settings.data.artOn)) && (!away || saver.on);
   let found = { bare: false, high: [], covered: [] };
   const live = [...overlays.values()].filter((w) => !w.isDestroyed());
-  if (want && place === 'desktop' && windowsApi()) {
+  if (song.source !== 'none' && place === 'desktop' && (want || arts.size) && windowsApi()) {
     try { found = desktop.survey(api, live.map((w) => w.hwnd), live.map(pixels)); }
     catch (e) { if (!grumbled) log('desktop mode', e.stack || e); grumbled = true; }   // still goes to the back below
   }
+  for (const w of arts.values()) if (!w.isDestroyed()) tell(w, { saver: false, covered: found.covered.includes(w.displayId) || !!player?.isVisible() });
   for (const w of live) {
     const show = () => { if (!w.isVisible()) { w.showInactive(); w.level = ''; } };
     clearTimeout(want ? w.closing : undefined);
@@ -129,10 +147,34 @@ function showOverlays() {
     tell(w, { saver: away, covered: found.covered.includes(w.displayId) });
   }
 }
+let wallApi = null, wallRetry = 0;
+function dropArts() { let had = false; for (const [id, w] of arts) { arts.delete(id); had = true; if (!w.isDestroyed()) w.destroy(); } if (had && wallApi) try { wallApi.refresh(); } catch (e) { log('wallpaper', e.message); } }
+function setWall(ok, note) { if (wall.ok !== ok || wall.note !== note) { wall = { ok, note }; if (!ok) log('wallpaper', note); cast('wall', wall); } }
+/** One window per display, between the wallpaper and the icons, while a song is open. */
+function showArts() {
+  const { place, artOn, displaysOff } = settings.data, want = WIN && place === 'desktop' && artOn && song.source !== 'none' && !!song.cover;
+  if (!want) { if (arts.size) dropArts(); return; }
+  if (Date.now() < wallRetry) return;
+  const now = new Map(screen.getAllDisplays().map((d) => [String(d.id), d]));
+  for (const [id, w] of arts) if (!now.has(id) || displaysOff.includes(id) || w.isDestroyed()) { arts.delete(id); if (!w.isDestroyed()) w.destroy(); }
+  for (const [id, d] of now) {
+    if (displaysOff.includes(id) || arts.has(id)) continue;
+    const w = new BrowserWindow({ x: -20000, y: 0, width: d.bounds.width, height: d.bounds.height, frame: false, focusable: false, skipTaskbar: true, resizable: false, thickFrame: false, hasShadow: false, show: false, enableLargerThanScreen: true, title: 'Limelight wallpaper', backgroundColor: '#0b0a0f', webPreferences });
+    w.displayId = id; w.told = ''; arts.set(id, w); w.removeMenu(); lock(w); w.loadURL(page('wall'));
+    w.on('closed', () => { if (arts.get(id) === w) { arts.delete(id); wallRetry = Date.now() + 3000; } });   // Explorer restarted: try again shortly
+    w.once('ready-to-show', () => {
+      let ok = false, note = '';
+      try { wallApi ??= wallpaper.connect(require('koffi')); w.showInactive(); const h = w.getNativeWindowHandle(); ok = wallpaper.attach(wallApi, h.length >= 8 ? Number(h.readBigUInt64LE()) : h.readUInt32LE(), realBounds(d)); if (!ok) note = 'Windows didn’t allow a window behind the desktop icons.'; } catch (e) { note = String(e.message || e); }
+      if (!ok) { wallRetry = Date.now() + 60000; dropArts(); }
+      setWall(ok, note);
+    });
+  }
+}
+function realBounds(d) { const a = d.bounds, k = d.scaleFactor; return screen.dipToScreenRect ? screen.dipToScreenRect(null, a) : { x: a.x * k, y: a.y * k, width: a.width * k, height: a.height * k }; }
 function watchPlace() {
   if (settings.data.place === 'saver') saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, playing: head.playing && song.source !== 'none' });
   else saver.stop();
-  showOverlays();
+  showOverlays(); showArts();
 }
 function openListener() {
   listener = new BrowserWindow({ width: 200, height: 100, show: false, skipTaskbar: true, webPreferences });
@@ -142,7 +184,7 @@ function openListener() {
 /** The sound listener only runs while something needs the beat. */
 function updateListening() {
   if (!listener || listener.isDestroyed()) return;
-  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && (settings.data.glowMotion === 'beat' || settings.data.lyricsOn);
+  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && (settings.data.glowMotion === 'beat' || settings.data.lyricsOn || settings.data.artOn);
   const mode = song.source === 'demo' ? 'pretend' : 'pc';
   listener.webContents.executeJavaScript(`window.listen && window.listen(${want}, ${JSON.stringify(mode)})`, true).catch(() => {});
 }
@@ -157,7 +199,15 @@ function setCover(buf) {
   song.palette = palette(img.resize({ width: 48, height: 48, quality: 'good' }).toBitmap());
   const s = img.getSize(); const k = Math.min(1, 640 / Math.max(s.width, s.height));
   song.cover = (k < 1 ? img.resize({ width: Math.round(s.width * k), quality: 'best' }) : img).toDataURL();
+  if (song.source !== 'demo') sharpen(Buffer.from(buf));
 }
+/** Swap in a larger copy of the same cover once one is found. */
+async function sharpen(small) {
+  coverLookup?.abort(); const me = (coverLookup = new AbortController()), key = song.key, stop = setTimeout(() => me.abort(), 20000);
+  try { const file = await covers.find({ ...song }, small, me.signal); if (file && song.key === key && coverLookup === me) { song.cover = `app://limelight/cache/${path.basename(file)}`; if (!small) song.palette = palette(nativeImage.createFromPath(file).resize({ width: 48, height: 48, quality: 'good' }).toBitmap()); cast('song', song); } else if (!file) log('cover', 'no sharper copy'); }
+  catch (e) { if (!me.signal.aborted) log('cover', e.message || e); } finally { clearTimeout(stop); }
+}
+const tiny = (buf) => { const i = nativeImage.createFromBuffer(buf); return i.isEmpty() ? Buffer.alloc(0) : i.resize({ width: 16, height: 16, quality: 'best' }).toBitmap(); };
 async function findWords() {
   lookup?.abort(); const me = (lookup = new AbortController());
   if (!settings.data.keepOffset && settings.data.syncOffset) { settings.set({ syncOffset: 0 }); cast('settings', settings.data); }
@@ -172,14 +222,14 @@ async function findWords() {
   cast('words', words);
   if (words.status === 'offline') setTimeout(() => { if (lookup === me) findWords(); }, 15000);
 }
-let wordTimer = null;
-function fromSpotify(m) {
-  if (m.type === 'error') { log('spotify', m.message); link = { ok: false, note: m.message }; cast('link', link); return; }
+let wordTimer = null, coverTimer = null;
+function fromPlayer(m) {
+  if (m.type === 'error') { log('players', m.message); link = { ok: false, note: m.message }; cast('link', link); return; }
   if (!link.ok) { link = { ok: true, note: '' }; cast('link', link); }
   if (song.source === 'demo') return;
-  if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' }); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
-  let changed = false, fresh = m.key !== song.key || song.source === 'none';
-  if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: 'spotify' }); if (!first) head.newTrack(); if (m.coverSent && !m.cover) setCover(null); changed = true; }
+  if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', app: '', appId: '' }); coverLookup?.abort(); clearTimeout(coverTimer); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
+  song.alone = m.alone; let changed = false, fresh = m.key !== song.key || song.source === 'none';
+  if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: NAMES[m.player], appId: m.appId }); if (!first) head.newTrack(); if (m.coverSent && !m.cover) setCover(null); changed = true; clearTimeout(coverTimer); coverTimer = setTimeout(() => { if (song.key === m.key && !song.cover) sharpen(null); }, 2500); }
   if (m.coverSent && m.cover) { setCover(m.cover); changed = true; }
   if (m.duration && Math.abs(m.duration - song.duration) > 0.5) { song.duration = m.duration; changed = true; if (!fresh) fresh = words.status !== 'ok'; }
   if (head.setPlaying(m.playing)) { song.playing = m.playing; changed = true; } song.playing = m.playing;
@@ -188,12 +238,12 @@ function fromSpotify(m) {
   // Title, artist and length can arrive one by one, so wait a moment before searching.
   if (fresh) { clearTimeout(wordTimer); words = { status: 'searching', lines: [], wordLevel: false }; cast('words', words); wordTimer = setTimeout(findWords, 350); }
 }
-function startSpotify() {
-  if (!WIN) { link = { ok: false, note: 'Spotify tracking needs Windows.' }; return; }
-  worker = new Worker(path.join(__dirname, 'core', 'spotify-worker.js'));
-  worker.on('message', fromSpotify);
-  worker.on('error', (e) => { log('spotify thread', e.stack || e); link = { ok: false, note: String(e.message || e) }; cast('link', link); });
-  worker.on('exit', (c) => { if (!quitting) { log('spotify thread stopped', c); setTimeout(startSpotify, 4000); } });
+function startPlayers() {
+  if (!WIN) { link = { ok: false, note: 'Following a player needs Windows.' }; return; }
+  worker = new Worker(path.join(__dirname, 'core', 'players-worker.js'), { workerData: { players: settings.data.players } });
+  worker.on('message', fromPlayer);
+  worker.on('error', (e) => { log('players thread', e.stack || e); link = { ok: false, note: String(e.message || e) }; cast('link', link); });
+  worker.on('exit', (c) => { if (!quitting) { log('players thread stopped', c); setTimeout(startPlayers, 4000); } });
 }
 function setDemo(on) {
   clearInterval(demoTimer); demoTimer = null;
@@ -206,15 +256,25 @@ function setDemo(on) {
   } else { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' }); head.setPlaying(false); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); worker?.terminate(); }
   castSong();
 }
-function transport(name) {
+async function transport(name) {
+  const jump = /^(back|forward)$/.test(name) ? head.current() + (name === 'back' ? -15 : 15) : name.startsWith('seek ') ? Number(name.slice(5)) : null;
+  if (jump != null) {
+    if (song.source === 'none' || !Number.isFinite(jump)) return;
+    const to = Math.max(0, Math.min((song.duration || jump) - 1, jump)), was = head.current(), at = Date.now();
+    head.pos = to; head.at = at; head.lastRaw = null; cast('clock', clock());
+    if (song.source !== 'demo' && WIN && !(await remote.send(`seek\t${Math.round(to * 1e7)}\t${song.appId}`))) { head.pos = was + (head.playing ? (Date.now() - at) / 1000 : 0); head.at = Date.now(); cast('clock', clock()); cast('notice', `${song.app || 'The player'} didn’t accept the jump`); }
+    return;
+  }
   if (song.source === 'demo') { if (name === 'toggle') { head.setPlaying(!head.playing); song.playing = head.playing; } else { head.newTrack(); } castSong(); return; }
+  // Media keys go to whichever player Windows prefers, so with several open the right one is asked by name.
+  if (WIN && song.appId && !song.alone) { if (!(await remote.send(`${name}\t0\t${song.appId}`))) cast('notice', `${song.app} didn’t respond`); return; }
   try { require('./core/mediakeys').send(name); } catch (e) { log('media key', e.stack || e); }
 }
 function awake() { const want = settings.data.keepAwake && head.playing; if (want && blocker == null) blocker = powerSaveBlocker.start('prevent-display-sleep'); else if (!want && blocker != null) { powerSaveBlocker.stop(blocker); blocker = null; } }
 
 /* ---------- settings, tray, shortcuts ---------- */
 function change(patch) {
-  const ok = settings.set(patch); if (!Object.keys(ok).length) return;
+  const ok = settings.set(patch); if (!Object.keys(ok).length) return; if (ok.players) worker?.postMessage({ players: settings.data.players });
   cast('settings', settings.data);
   if ('displaysOff' in ok) syncDisplays();
   if ('openAtLogin' in ok && app.isPackaged) app.setLoginItemSettings({ openAtLogin: ok.openAtLogin, args: ['--hidden'] });
@@ -222,42 +282,52 @@ function change(patch) {
 }
 function menu() {
   if (!tray) return; const s = settings.data;
-  const names = ['sweep', 'stack', 'punch', 'focus', 'chat', 'terminal', 'reel', 'wall', 'stars', 'dust', 'cascade', 'lens', 'branch', 'web', 'poster', 'glide', 'satin', 'vinyl', 'rose'];
+  const names = ['sweep', 'stack', 'punch', 'focus', 'reel', 'wall', 'cascade', 'lens', 'poster', 'glide', 'satin', 'terminal', 'stars', 'branch', 'web', 'chat', 'alerts', 'payments', 'route', 'dust', 'vinyl', 'rose'];
+  const item = (id) => ({ label: id[0].toUpperCase() + id.slice(1), type: 'radio', checked: s.style === id, click: () => change({ style: id }) }), pins = names.filter((n) => s.pins.includes(n));
   tray.setToolTip(song.title ? `Limelight: ${song.title}`.slice(0, 120) : 'Limelight');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: song.title ? `${song.title} · ${song.artist}`.slice(0, 60) : 'Nothing playing in Spotify', enabled: false }, { type: 'separator' },
+    { label: song.title ? `${song.title} · ${song.artist}`.slice(0, 60) : 'Nothing playing', enabled: false }, { type: 'separator' },
     { label: 'Show lyrics', type: 'checkbox', checked: s.lyricsOn, click: () => change({ lyricsOn: !s.lyricsOn }) },
+    { label: 'Show moving cover', type: 'checkbox', checked: s.artOn, click: () => change({ artOn: !s.artOn }) },
     { label: 'Show edge glow', type: 'checkbox', checked: s.glowOn, click: () => change({ glowOn: !s.glowOn }) },
     { label: 'Show on', submenu: [['desktop', 'Desktop only'], ['saver', 'Screensaver'], ['top', 'Over all apps']].map(([id, label]) => ({ label, type: 'radio', checked: s.place === id, click: () => change({ place: id }) })) },
-    { label: 'Lyric style', submenu: names.map((id) => ({ label: id[0].toUpperCase() + id.slice(1), type: 'radio', checked: s.style === id, click: () => change({ style: id }) })) }, { type: 'separator' },
+    { label: 'Lyric style', submenu: names.map(item) },
+    { label: 'Text size', submenu: [[0.75, 'Small'], [1, 'Normal'], [1.25, 'Large'], [1.6, 'Huge']].map(([v, label]) => ({ label, type: 'radio', checked: Math.abs(s.size - v) < 0.06, click: () => change({ size: v }) })) },
+    { label: 'Keep the screen on', type: 'checkbox', checked: s.keepAwake, click: () => change({ keepAwake: !s.keepAwake }) }, { type: 'separator' },
+    ...(pins.length ? [{ label: 'Pinned styles', enabled: false }, ...pins.map(item), { type: 'separator' }] : []),
+
     { label: 'Lyrics 0.1 s earlier', click: () => change({ syncOffset: Math.round((settings.data.syncOffset + 0.1) * 10) / 10 }) }, { label: 'Lyrics 0.1 s later', click: () => change({ syncOffset: Math.round((settings.data.syncOffset - 0.1) * 10) / 10 }) }, { type: 'separator' },
-    { label: 'Open Limelight', click: openPanel }, { label: 'Quit Limelight', click: () => app.quit() },
+    { label: 'Full-screen player', click: openPlayer }, { label: 'Open Limelight', click: openPanel }, { label: 'Quit Limelight', click: () => app.quit() },
   ]));
 }
 ipcMain.handle('everything', () => everything());
 ipcMain.on('change', (_e, p) => change(p));
-ipcMain.on('transport', (_e, n) => { if (['toggle', 'next', 'previous'].includes(n)) transport(n); });
+ipcMain.on('transport', (_e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n); });
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
-ipcMain.on('ready', (e) => { for (const w of overlays.values()) if (!w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
+ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
+ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values()]) if (!w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
 ipcMain.on('saver', () => { if (settings.data.place === 'saver' && head.playing) { saver.start(Date.now()); showOverlays(); } });
 ipcMain.on('again', () => findWords());
 ipcMain.on('open-log', () => shell.showItemInFolder(logFile));
-ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); send(panel, 'beat', b); });
+ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, panel]) send(w, 'beat', b); });
 ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note) { sound = s; log('sound', s.ok, s.note); cast('sound', sound); } });
 
 app.on('second-instance', openPanel);
 app.on('window-all-closed', () => { /* stays in the tray */ });
-app.on('before-quit', () => { quitting = true; settings?.save(); });
+app.on('before-quit', () => { quitting = true; dropArts(); remote.stop(); settings?.save(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 app.whenReady().then(() => {
   const dir = app.getPath('userData'); fs.mkdirSync(dir, { recursive: true }); logFile = path.join(dir, 'limelight.log');
   log('start', app.getVersion(), process.platform, require('os').release());
   settings = new Settings(dir);
+  covers = new Covers({ dir: path.join(dir, 'covers'), fetch: (u, o) => net.fetch(u, o), tiny, country: app.getLocaleCountryCode() || 'US' });
   lyrics = new Lyrics({ dir: path.join(dir, 'lyrics'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o) });
   const root = path.resolve(__dirname);
   protocol.handle('app', (req) => {
-    const file = path.normalize(path.join(root, decodeURIComponent(new URL(req.url).pathname)));
+    const name = decodeURIComponent(new URL(req.url).pathname), saved = name.match(/^\/cache\/([0-9a-f]{40}\.jpg)$/);
+    if (saved) return net.fetch(require('url').pathToFileURL(path.join(dir, 'covers', saved[1])).toString());
+    const file = path.normalize(path.join(root, name));
     if (!['ui', 'assets'].some((d) => file.startsWith(path.join(root, d) + path.sep))) return new Response('', { status: 404 });
     return net.fetch(require('url').pathToFileURL(file).toString());
   });
@@ -273,5 +343,5 @@ app.whenReady().then(() => {
     const p = screen.getCursorScreenPoint(); for (const w of overlays.values()) if (!w.isDestroyed()) send(w, 'pointer', { x: p.x - w.bounds.x, y: p.y - w.bounds.y });
   }, 33);
   setInterval(watchPlace, 250);
-  startSpotify(); if (DEMO) setDemo(true); if (!HIDDEN) openPanel();
+  startPlayers(); if (DEMO) setDemo(true); if (!HIDDEN) openPanel();
 });

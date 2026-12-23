@@ -1,18 +1,14 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob: mediastream:"><title>Limelight</title>
-<link rel="stylesheet" href="../shared/fonts.css"><link rel="stylesheet" href="../shared/styles.css"><link rel="stylesheet" href="panel.css"></head>
-<body>
-<header class="bar"><span class="brand">Limelight</span></header>
-<aside class="player">
-  <div class="art"><canvas id="cover"></canvas></div>
-  <div class="looks" role="radiogroup" aria-label="Cover look" id="looks"></div>
-  <h1 id="title"></h1><p id="artist"></p>
-  <div class="time"><div class="track"><i id="fill"></i></div><span id="now">0:00</span><span id="len">0:00</span></div>
-  <div class="keys"><button id="prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button><button id="play" class="big" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playIcon"/></svg></button><button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button></div>
-  <div class="status" id="status" role="status"><b></b><span></span><button class="link" hidden></button></div>
-</aside>
-<main>
-  <section class="screen" aria-label="Preview of your screen"><canvas id="glow"></canvas><div id="words"></div><p class="tag" id="tag"></p></section>
-  <nav role="tablist" id="tabs"><button role="tab" data-tab="lyrics">Lyrics</button><button role="tab" data-tab="glow">Edge glow</button><button role="tab" data-tab="app">App</button></nav>
-  <div class="page" id="page"></div>
-</main>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; media-src 'self' blob: mediastream:"><title>Limelight</title>
+<link rel="stylesheet" href="../shared/fonts.css"><link rel="stylesheet" href="../shared/styles.css"><link rel="stylesheet" href="../shared/ui.css"><link rel="stylesheet" href="panel.css"></head>
+<body data-view="lyrics">
+<canvas id="art"></canvas><canvas id="glow"></canvas><div class="scrim"></div>
+<div id="words"></div>
+<header><span class="brand">Limelight</span><nav id="nav" role="tablist"></nav></header>
+<div class="status" id="status" role="status"><i></i><span></span><button hidden></button></div>
+<aside class="adjust" id="adjust" aria-label="Adjust"></aside>
+<section class="sheet" id="sheet" aria-label="Settings"></section>
+<section class="pick" id="pick"><div class="head"><div class="what"><h1 id="name"></h1><p id="about"></p></div><div class="acts" id="acts"></div><div class="cats" id="cats" role="radiogroup" aria-label="Kind of style"></div></div><div class="strip" id="strip" role="radiogroup"></div></section>
+<footer><button class="thumb" id="thumb" aria-label="Open the full-screen player" title="Open the full-screen player"><img id="cover" alt=""></button><div class="song"><b id="title"></b><span id="artist"></span></div>
+<div class="mid"><div class="keys" id="keys"></div><div class="time"><span class="num" id="now"></span><div class="bar" id="bar" tabindex="0" role="slider" aria-label="Position in the song"><i></i></div><span class="num" id="len"></span></div></div><div class="on" id="on" role="group" aria-label="Show on your screen"></div></footer>
+<div id="toast" role="alert"></div><div class="off"><canvas id="lookgl"></canvas></div>
 <script type="module" src="panel.js"></script></body></html>

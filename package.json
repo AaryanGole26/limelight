@@ -1,8 +1,8 @@
 {
   "name": "limelight",
   "productName": "Limelight",
-  "version": "0.2.0",
-  "description": "Word-by-word lyrics and a screen-edge glow for Spotify on Windows",
+  "version": "0.3.0",
+  "description": "Word-by-word lyrics and a screen-edge glow for Spotify, Apple Music and YouTube Music on Windows",
   "main": "main.js",
   "author": "Aaryan",
   "license": "UNLICENSED",
