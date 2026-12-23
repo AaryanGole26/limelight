@@ -40,6 +40,7 @@ Needs Node.js 22.12 or newer.
 |---|---|
 | Players: recognising and choosing | `core/players.js`, `core/tabs.js` |
 | Pausing the Windows screensaver | `core/winsaver.js` |
+| Making sure desktop button presses arrive | `core/press.js` |
 | Reading the song from Windows | `core/players-worker.js` |
 | Finding lyrics and timing words | `core/lyrics.js` |
 | Album colours | `core/palette.js` |

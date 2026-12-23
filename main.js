@@ -104,6 +104,15 @@ function showDock(found) {
   if (!dock.isVisible()) { dock.showInactive(); dock.level = ''; }
   if (dock.level === 'bottom' && found.high.includes(dock.hwnd)) dock.level = ''; level(dock, found.bare ? 'bare' : 'bottom'); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
 }
+/** Makes sure a press on the desktop buttons gets through, whatever Windows does with it. */
+let press = null;
+function watchPresses() {
+  if (!WIN) return; let api; try { api = require('./core/press').connect(require('koffi')); } catch (e) { log('desktop press', e.message || e); return; }
+  const ready = () => dock && !dock.isDestroyed() && dock.ready && dock.isVisible() && !saver.on; const { Press } = require('./core/press');
+  press = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready() ? dock.getBounds() : null), mine: (h) => [dock, ...overlays.values(), ...arts.values()].some((w) => w && !w.isDestroyed() && (w.hwnd ||= handle(w)) === h), deliver: (x, y) => send(dock, 'press', { x, y }) });
+  const go = () => { let wait = 400; try { wait = press.look(); } catch (e) { log('desktop press', e.message || e); return; } setTimeout(go, wait); }; go();
+}
+ipcMain.on('touch', () => press?.hear());
 /* Projecting: the full-screen player on another screen, whether it is connected by cable or wirelessly. */
 let castId = '';
 const off = (id) => settings.data.displaysOff.includes(id) || id === castId;       // a screen we project to shows nothing else
@@ -279,7 +288,7 @@ function fromPlayer(m) {
   if (!link.ok) { link = { ...link, ok: true, note: '' }; cast('link', link); }
   if (song.source === 'demo') return;
   if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', app: '', appId: '', sharp: false, coverInfo: '' }); coverLookup?.abort(); clearTimeout(coverTimer); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
-  if (song.source === 'none') remote.warm(); let changed = false, fresh = m.key !== song.key || song.source === 'none';
+  song.alone = m.alone; if (song.source === 'none') remote.warm(); let changed = false, fresh = m.key !== song.key || song.source === 'none';
   if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: m.name, appId: m.appId, loose: m.player === 'browser' || m.player === 'youtube', raw: m.raw, sharp: false, coverInfo: '' }); coverLookup?.abort(); if (!first) head.newTrack(); changed = true; const had = covers.kept(song); clearTimeout(coverTimer); if (had && useCover(had, 'kept')) ; else { if (m.coverSent && !m.cover) setCover(null); coverTimer = setTimeout(() => { if (song.key === m.key) sharpen(); }, 200); } }
   if (song.app !== m.name) { song.app = m.name; changed = true; }
   if (m.coverSent && m.cover) { setCover(m.cover); changed = true; }
@@ -309,7 +318,7 @@ function setDemo(on) {
   } else { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', sharp: false, coverInfo: '' }); head.setPlaying(false); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); worker?.terminate(); }
   castSong();
 }
-async function transport(name) {
+async function transport(name, from = 'other') {
   const jump = /^(back|forward)$/.test(name) ? head.current() + (name === 'back' ? -15 : 15) : name.startsWith('seek ') ? Number(name.slice(5)) : null;
   if (jump != null) {
     if (song.source === 'none' || !Number.isFinite(jump)) return;
@@ -323,14 +332,14 @@ async function transport(name) {
   const key = song.key, want = name === 'toggle' ? !head.playing : null, app = song.app || 'The player';
   if (want != null) { hope = { playing: want, until: Date.now() + 1800 }; head.setPlaying(want); song.playing = want; castSong(); }   // show it at once
   if (!WIN) return;
-  // Ask the player itself. A media key is the second try, because Windows may hand it to another app.
+  // Ask the player itself. A media key is the second try, and only with one player open: with more, Windows may hand it to the wrong one.
   const direct = !!song.appId && await remote.send(`${want == null ? name : want ? 'play' : 'pause'}\t0\t${song.appId}`); let tried = direct;
-  if (!direct) tried = mediaKey(name); log('button', name, direct ? 'direct' : tried ? 'media key' : 'failed');
+  if (!direct && song.alone) tried = mediaKey(name); log('button', from, name, direct ? 'direct' : tried ? 'media key' : 'failed');
   if (!tried) { hope = null; cast('notice', `${app} didn’t respond`); return; }
   setTimeout(() => {
     if (want == null ? song.key !== key || head.current() < 4 : song.key !== key || song.really === want || head.playing !== want) return;
-    if (want != null && direct && mediaKey(name)) { log('button', name, 'no change, sent the media key too'); hope = { playing: want, until: Date.now() + 1500 }; return; }
-    log('button', name, 'no change'); cast('notice', `${app} didn’t respond`);
+    if (want != null && direct && song.alone && mediaKey(name)) { log('button', from, name, 'no change, sent the media key too'); hope = { playing: want, until: Date.now() + 1500 }; return; }
+    log('button', from, name, 'no change'); cast('notice', `${app} didn’t respond`);
   }, want == null ? 3500 : 1500);
 }
 let hope = null;     // what a press should lead to, until the player reports it
@@ -374,7 +383,7 @@ function menu() {
 }
 ipcMain.handle('everything', () => everything());
 ipcMain.on('change', (_e, p) => change(p));
-ipcMain.on('transport', (_e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n); });
+ipcMain.on('transport', (e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n, e.sender === dock?.webContents ? 'desktop' : e.sender === panel?.webContents ? 'window' : e.sender === player?.webContents ? 'player' : e.sender === floating?.webContents ? 'floating' : 'screen'); });
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
 ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
 ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values(), dock]) if (w && !w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
@@ -426,6 +435,6 @@ app.whenReady().then(() => {
     if (!['dust', 'vinyl', 'rose'].includes(settings.data.style) || !settings.data.lyricsOn || !head.playing) return;
     const p = screen.getCursorScreenPoint(); for (const w of overlays.values()) if (!w.isDestroyed()) send(w, 'pointer', { x: p.x - w.bounds.x, y: p.y - w.bounds.y });
   }, 33);
-  setInterval(watchPlace, 250);
+  setInterval(watchPlace, 250); watchPresses();
   startPlayers(); if (DEMO) setDemo(true); if (!HIDDEN) openPanel();
 });
