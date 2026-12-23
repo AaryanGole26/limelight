@@ -103,7 +103,7 @@ function syncDisplays() {
   cast('displays', displays());
 }
 /* Where the overlay sits: behind every app, in front of every app, or only while you are away. */
-const saver = new Saver();
+const saver = new Saver(); let winSaver = null, saverSince = 0;
 let api = null, apiFailed = false;
 function windowsApi() {
   if (!api && !apiFailed && WIN) { try { api = desktop.connect(require('koffi')); } catch (e) { apiFailed = true; log('desktop mode', e.stack || e); } }
@@ -124,7 +124,7 @@ function level(w, want) {
 function tell(w, state) { const k = JSON.stringify(state); if (w.told !== k) { w.told = k; send(w, 'place', state); } }
 function showOverlays() {
   const { place, lyricsOn, glowOn } = settings.data, away = place === 'saver';
-  const want = song.source !== 'none' && (lyricsOn || glowOn || (away && settings.data.artOn)) && (!away || saver.on);
+  const open = song.source !== 'none', want = away ? saver.on && (settings.data.saverAny || (open && (lyricsOn || glowOn || settings.data.artOn))) : open && (lyricsOn || glowOn);
   let found = { bare: false, high: [], covered: [] };
   const live = [...overlays.values()].filter((w) => !w.isDestroyed());
   if (song.source !== 'none' && place === 'desktop' && (want || arts.size) && windowsApi()) {
@@ -172,8 +172,9 @@ function showArts() {
 }
 function realBounds(d) { const a = d.bounds, k = d.scaleFactor; return screen.dipToScreenRect ? screen.dipToScreenRect(null, a) : { x: a.x * k, y: a.y * k, width: a.width * k, height: a.height * k }; }
 function watchPlace() {
-  if (settings.data.place === 'saver') saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, playing: head.playing && song.source !== 'none' });
+  if (settings.data.place === 'saver') saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, playing: !player?.isVisible() && (settings.data.saverAny || (head.playing && song.source !== 'none')) });
   else saver.stop();
+  if (!saver.on) saverSince = 0; else saverSince ||= Date.now(); awake();
   showOverlays(); showArts();
 }
 function openListener() {
@@ -224,12 +225,15 @@ async function findWords() {
 }
 let wordTimer = null, coverTimer = null;
 function fromPlayer(m) {
-  if (m.type === 'error') { log('players', m.message); link = { ok: false, note: m.message }; cast('link', link); return; }
-  if (!link.ok) { link = { ok: true, note: '' }; cast('link', link); }
+  if (m.type === 'error') { log('players', m.message); link = { ...link, ok: false, note: m.message }; cast('link', link); return; }
+  if (m.type === 'note') { log('players', m.message); return; }
+  if (m.type === 'seen') { for (const x of m.list) log('player', x.id, x.kind || '-', x.ok ? 'used ' + x.why : 'skipped: ' + x.why); link = { ...link, skipped: m.list.filter((x) => !x.ok && x.kind).map((x) => `${NAMES[x.kind]} (${x.why})`).join(', ') }; cast('link', link); return; }   // no titles in the log
+  if (!link.ok) { link = { ...link, ok: true, note: '' }; cast('link', link); }
   if (song.source === 'demo') return;
   if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', app: '', appId: '' }); coverLookup?.abort(); clearTimeout(coverTimer); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
   song.alone = m.alone; let changed = false, fresh = m.key !== song.key || song.source === 'none';
-  if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: NAMES[m.player], appId: m.appId }); if (!first) head.newTrack(); if (m.coverSent && !m.cover) setCover(null); changed = true; clearTimeout(coverTimer); coverTimer = setTimeout(() => { if (song.key === m.key && !song.cover) sharpen(null); }, 2500); }
+  if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: m.name, appId: m.appId, loose: m.player === 'browser' || m.player === 'youtube' }); if (!first) head.newTrack(); if (m.coverSent && !m.cover) setCover(null); changed = true; clearTimeout(coverTimer); coverTimer = setTimeout(() => { if (song.key === m.key && !song.cover) sharpen(null); }, 2500); }
+  if (song.app !== m.name) { song.app = m.name; changed = true; }
   if (m.coverSent && m.cover) { setCover(m.cover); changed = true; }
   if (m.duration && Math.abs(m.duration - song.duration) > 0.5) { song.duration = m.duration; changed = true; if (!fresh) fresh = words.status !== 'ok'; }
   if (head.setPlaying(m.playing)) { song.playing = m.playing; changed = true; } song.playing = m.playing;
@@ -240,7 +244,7 @@ function fromPlayer(m) {
 }
 function startPlayers() {
   if (!WIN) { link = { ok: false, note: 'Following a player needs Windows.' }; return; }
-  worker = new Worker(path.join(__dirname, 'core', 'players-worker.js'), { workerData: { players: settings.data.players } });
+  worker = new Worker(path.join(__dirname, 'core', 'players-worker.js'), { workerData: { players: settings.data.players, videos: settings.data.videos } });
   worker.on('message', fromPlayer);
   worker.on('error', (e) => { log('players thread', e.stack || e); link = { ok: false, note: String(e.message || e) }; cast('link', link); });
   worker.on('exit', (c) => { if (!quitting) { log('players thread stopped', c); setTimeout(startPlayers, 4000); } });
@@ -270,11 +274,17 @@ async function transport(name) {
   if (WIN && song.appId && !song.alone) { if (!(await remote.send(`${name}\t0\t${song.appId}`))) cast('notice', `${song.app} didn’t respond`); return; }
   try { require('./core/mediakeys').send(name); } catch (e) { log('media key', e.stack || e); }
 }
-function awake() { const want = settings.data.keepAwake && head.playing; if (want && blocker == null) blocker = powerSaveBlocker.start('prevent-display-sleep'); else if (!want && blocker != null) { powerSaveBlocker.stop(blocker); blocker = null; } }
+/** Keeps the screen on, and in screensaver mode keeps Windows' own screensaver out of the way. */
+function awake() {
+  const { place, saverOwn, saverAny, keepAwake } = settings.data, music = head.playing && song.source !== 'none', ours = place === 'saver' && saverOwn;
+  if (WIN && !winSaver && ours) { try { const w = require('./core/winsaver'); winSaver = new w.WinSaver({ api: w.connect(require('koffi')), marker: path.join(app.getPath('userData'), 'windows-saver-was-on'), log }); } catch (e) { log('windows screensaver', e.message || e); winSaver = { hold() {} }; } }
+  winSaver?.hold(ours && (music || saverAny));
+  const rested = saverSince && Date.now() - saverSince > 30 * 60000, want = (music && (keepAwake || ours)) || (ours && saverAny && !rested);   // without music the screen may sleep after half an hour
+  if (want && blocker == null) blocker = powerSaveBlocker.start('prevent-display-sleep'); else if (!want && blocker != null) { powerSaveBlocker.stop(blocker); blocker = null; } }
 
 /* ---------- settings, tray, shortcuts ---------- */
 function change(patch) {
-  const ok = settings.set(patch); if (!Object.keys(ok).length) return; if (ok.players) worker?.postMessage({ players: settings.data.players });
+  const ok = settings.set(patch); if (!Object.keys(ok).length) return; if (ok.players || 'videos' in ok) worker?.postMessage({ players: settings.data.players, videos: settings.data.videos });
   cast('settings', settings.data);
   if ('displaysOff' in ok) syncDisplays();
   if ('openAtLogin' in ok && app.isPackaged) app.setLoginItemSettings({ openAtLogin: ok.openAtLogin, args: ['--hidden'] });
@@ -306,7 +316,7 @@ ipcMain.on('transport', (_e, n) => { if (typeof n === 'string' && /^(toggle|next
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
 ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
 ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values()]) if (!w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
-ipcMain.on('saver', () => { if (settings.data.place === 'saver' && head.playing) { saver.start(Date.now()); showOverlays(); } });
+ipcMain.on('saver', () => { if (settings.data.place === 'saver' && (head.playing || settings.data.saverAny)) { saver.start(Date.now()); showOverlays(); } });
 ipcMain.on('again', () => findWords());
 ipcMain.on('open-log', () => shell.showItemInFolder(logFile));
 ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, panel]) send(w, 'beat', b); });
@@ -314,7 +324,7 @@ ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note)
 
 app.on('second-instance', openPanel);
 app.on('window-all-closed', () => { /* stays in the tray */ });
-app.on('before-quit', () => { quitting = true; dropArts(); remote.stop(); settings?.save(); });
+app.on('before-quit', () => { quitting = true; dropArts(); try { winSaver?.hold(false); } catch { /* closing anyway */ } remote.stop(); settings?.save(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 app.whenReady().then(() => {
@@ -323,10 +333,12 @@ app.whenReady().then(() => {
   settings = new Settings(dir);
   covers = new Covers({ dir: path.join(dir, 'covers'), fetch: (u, o) => net.fetch(u, o), tiny, country: app.getLocaleCountryCode() || 'US' });
   lyrics = new Lyrics({ dir: path.join(dir, 'lyrics'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o) });
+  const tiles = new (require('./core/tiles').Tiles)({ dir: path.join(dir, 'maps'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o), log });
   const root = path.resolve(__dirname);
   protocol.handle('app', (req) => {
     const name = decodeURIComponent(new URL(req.url).pathname), saved = name.match(/^\/cache\/([0-9a-f]{40}\.jpg)$/);
     if (saved) return net.fetch(require('url').pathToFileURL(path.join(dir, 'covers', saved[1])).toString());
+    const tile = name.match(/^\/tiles\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})\.pbf$/); if (tile) return tiles.get(+tile[1], +tile[2], +tile[3]);
     const file = path.normalize(path.join(root, name));
     if (!['ui', 'assets'].some((d) => file.startsWith(path.join(root, d) + path.sep))) return new Response('', { status: 404 });
     return net.fetch(require('url').pathToFileURL(file).toString());

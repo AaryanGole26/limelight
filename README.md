@@ -4,7 +4,7 @@ Word-by-word lyrics over your screen and a glow around its edge, for Spotify, Ap
 
 ## Run it
 Unzip the folder anywhere, open it and run `Limelight.exe`. Windows may warn that the app is from an unknown publisher, because it isn't signed.
-Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (installed from the browser, a desktop app, or a tab). No sign-in is needed: Limelight reads what the player tells Windows. With several playing, the one that started last is shown. Switch players off under **Settings → Players**. Browser tabs count only when they name an album, so ordinary videos are skipped.
+Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (installed from the browser, a desktop app, or a tab). No sign-in is needed: Limelight reads what the player tells Windows. With several playing, the one that started last is shown. Switch players off under **Settings → Players**. Music sites in a browser tab work too; ordinary videos are skipped unless **YouTube videos** is on. To tell them apart, Limelight reads browser window titles on this PC. They are not sent anywhere.
 
 - **Ctrl + Alt + L** hides or shows everything.
 - **Settings → Show on** chooses where it appears: on the desktop behind your apps, as a screensaver, or over all apps.
@@ -23,7 +23,8 @@ Needs Node.js 22.12 or newer.
 
 | Part | File |
 |---|---|
-| Players: recognising and choosing | `core/players.js` |
+| Players: recognising and choosing | `core/players.js`, `core/tabs.js` |
+| Pausing the Windows screensaver | `core/winsaver.js` |
 | Reading the song from Windows | `core/players-worker.js` |
 | Finding lyrics and timing words | `core/lyrics.js` |
 | Album colours | `core/palette.js` |
@@ -31,6 +32,8 @@ Needs Node.js 22.12 or newer.
 | Beat detection | `ui/audio/beat-worklet.js` |
 | Lyric styles | `ui/shared/styles.js` |
 | Edge glow | `ui/shared/glow.js` |
+| Emoji beside words | `ui/shared/icons.js` |
+| Real places and their maps | `tools/data/places.txt`, `ui/shared/map.js`, `core/tiles.js` |
 | Moving cover and its looks | `ui/shared/motion.js` |
 | Placing the cover behind the icons | `core/wallpaper.js` |
 | Sharper covers | `core/cover.js` |
@@ -39,12 +42,12 @@ Needs Node.js 22.12 or newer.
 | Control panel | `ui/panel/` |
 
 ## What leaves your PC
-Song title, artist, album and length go to lrclib.net to find lyrics, and artist and album go to Apple's public music search to find a sharper cover. Sound is analysed on your PC and never saved.
+Song title, artist, album and length go to lrclib.net to find lyrics, and artist and album go to Apple's public music search to find a sharper cover. When the Route style shows a real place, OpenFreeMap is asked for that map area; map pieces are kept on this PC. Sound is analysed on your PC and never saved.
 
 ## Files it keeps
 Settings, saved lyrics, covers and the log are in `%APPDATA%\limelight`.
 
 ## Credits
-Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi and Phosphor Icons (MIT). Fonts are under the SIL Open Font License; the licences are in `assets/fonts`.
+Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi and Phosphor Icons (MIT), and MapLibre GL JS (BSD). Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. City positions: GeoNames (CC BY 4.0). Fonts are under the SIL Open Font License; the licences are in `assets/fonts`.
 
 Limelight by Snib.bits. It is not connected to Spotify, Apple, Google, Verci or Lumn.

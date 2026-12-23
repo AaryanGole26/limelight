@@ -10,17 +10,17 @@ let place = { saver: false, covered: false };
 let running = false, last = 0, idle = 0;
 const s = await connect((k, v) => {
   if (k === 'beat') { stage.beat = Math.max(stage.beat, v); if (place.saver) art?.beat(v); return; }
-  if (k === 'song' || k === 'settings') backdrop();
+  if (k === 'song' || k === 'settings') backdrop(); if (k === 'song' || k === 'settings' || k === 'words') tick();
   if (k === 'words') stage.setLines(s.words.lines);
   if (k === 'settings' || k === 'song') stage.options(s.lyricLook());
   wake();
 });
 const $ = (q) => document.querySelector(q);
 const backdrop = () => {
-  if (!place.saver) return; const moving = s.settings.artOn; $('#art').style.display = moving ? 'block' : 'none';
+  if (!place.saver) return; const moving = s.settings.artOn && !!s.song.cover; $('#art').style.display = moving ? 'block' : 'none';
   if (moving) { try { art ??= new MotionArt($('#art')); art.set(s.song.cover); } catch (e) { console.error('cover unavailable: ' + e.message); } } else $('#back i').style.backgroundImage = s.song.cover ? `url("${s.song.cover}")` : '';
 };
-const tick = () => { const on = place.saver && s.settings.clock && s.settings.position !== 'top'; document.documentElement.classList.toggle('clock', on); if (!on) return; const d = new Date(); $('#clock span').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('#clock b').textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); };
+const tick = () => { const song = s.song.source !== 'none', on = place.saver && (s.settings.clock || !song), root = document.documentElement.classList; root.toggle('sing', song && s.settings.lyricsOn && s.words.status !== 'ad'); root.toggle('room', s.settings.place === 'saver' && s.settings.clock); document.documentElement.classList.toggle('clock', on); if (!on) return; const d = new Date(); $('#clock span').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('#clock b').textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); };
 setInterval(tick, 1000);
 limelight.on('place', (p) => { place = p; document.documentElement.classList.toggle('saver', p.saver); if (p.saver) backdrop(); tick(); wake(); });
 limelight.on('pointer', (p) => { stage.pointer = p; });
@@ -33,10 +33,10 @@ function draw(now) {
   if (now - last < step - 2) { requestAnimationFrame(draw); return; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const on = s.song.source !== 'none', playing = s.clock.playing;
-  glow?.render(dt, { ...s.glowState(), on: on && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
-  if (place.saver && o.artOn) art?.render(dt, s.artState());
+  glow?.render(dt, { ...s.glowState(), on: (on || place.saver) && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
+  if (place.saver && o.artOn && s.song.cover) art?.render(dt, s.artState());
   document.getElementById('words').style.opacity = on && o.lyricsOn ? 1 : 0;   // not visibility: the words set their own
-  if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
+  if (on && o.lyricsOn) stage.say(place.saver ? s.lyricNote() : ''); if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
   idle = playing && on && (o.glowOn || o.lyricsOn) ? 0 : idle + dt;
   if (idle > 3 && !place.saver) { running = false; return; }                     // nothing is moving: stop drawing until something changes
   requestAnimationFrame(draw);

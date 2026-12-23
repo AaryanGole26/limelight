@@ -1,0 +1,214 @@
+# names|other names; latitude, longitude; zoom; label
+Shibuya|渋谷|शिबुया; 35.6595, 139.7005; 15.6; Shibuya, Tokyo
+Shinjuku|新宿; 35.6938, 139.7034; 15.4; Shinjuku, Tokyo
+Harajuku|原宿; 35.6702, 139.7027; 15.5; Harajuku, Tokyo
+Ginza|銀座; 35.6717, 139.765; 15.4; Ginza, Tokyo
+Akihabara|秋葉原; 35.6984, 139.7731; 15.5; Akihabara, Tokyo
+Roppongi|六本木; 35.6627, 139.7313; 15.3; Roppongi, Tokyo
+Asakusa|浅草; 35.7148, 139.7967; 15.3; Asakusa, Tokyo
+Tokyo|東京|टोक्यो; 35.6812, 139.7671; 13.2; Tokyo, Japan
+Kyoto|京都; 35.0116, 135.7681; 13; Kyoto, Japan
+Osaka|大阪; 34.6937, 135.5023; 13; Osaka, Japan
+Yokohama|横浜; 35.4437, 139.638; 13; Yokohama, Japan
+Okinawa|沖縄; 26.2124, 127.6809; 11; Okinawa, Japan
+Mount Fuji|富士山; 35.3606, 138.7274; 11; Mount Fuji, Japan
+Seoul|서울; 37.5665, 126.978; 13; Seoul, South Korea
+Gangnam|강남; 37.4979, 127.0276; 15; Gangnam, Seoul
+Hongdae|홍대; 37.5563, 126.9236; 15.4; Hongdae, Seoul
+Itaewon|이태원; 37.5345, 126.9946; 15.3; Itaewon, Seoul
+Busan; 35.1796, 129.0756; 12.5; Busan, South Korea
+Hong Kong; 22.2855, 114.1577; 13.6; Hong Kong
+Beijing; 39.9042, 116.4074; 12.6; Beijing, China
+Bangkok; 13.7563, 100.5018; 12.8; Bangkok, Thailand
+Bali; -8.65, 115.2167; 10; Bali, Indonesia
+Phuket; 7.8804, 98.3923; 11; Phuket, Thailand
+Singapore; 1.2838, 103.8591; 13.6; Singapore
+Mumbai|Bombay|मुंबई|मुम्बई|बॉम्बे|बंबई|ممبئی; 18.9388, 72.8354; 13; Mumbai, India
+Bandra|बांद्रा; 19.0544, 72.8302; 14.6; Bandra, Mumbai
+Juhu|जुहू; 19.0988, 72.8265; 14.6; Juhu, Mumbai
+Andheri|अंधेरी; 19.1197, 72.8468; 14; Andheri, Mumbai
+Colaba; 18.9067, 72.8147; 15; Colaba, Mumbai
+Marine Drive; 18.9435, 72.8232; 15.2; Marine Drive, Mumbai
+Dharavi|धारावी; 19.038, 72.8538; 15; Dharavi, Mumbai
+Dadar|दादर; 19.0178, 72.8478; 14.6; Dadar, Mumbai
+Chowpatty; 18.9543, 72.8128; 15.4; Chowpatty, Mumbai
+Lonavala; 18.7546, 73.4062; 12.6; Lonavala, India
+Delhi|Dilli|New Delhi|दिल्ली|دہلی|دلی; 28.6315, 77.2167; 13; Delhi, India
+Connaught Place; 28.6315, 77.2167; 15.3; Connaught Place, Delhi
+Chandni Chowk|चांदनी चौक; 28.6506, 77.2303; 15.5; Chandni Chowk, Delhi
+Hauz Khas; 28.5494, 77.2001; 15; Hauz Khas, Delhi
+Gurgaon|Gurugram; 28.4595, 77.0266; 12.8; Gurgaon, India
+Noida; 28.5706, 77.3272; 12.8; Noida, India
+Kolkata|Calcutta|कोलकाता|कलकत्ता; 22.5626, 88.363; 13; Kolkata, India
+Howrah Bridge; 22.5851, 88.3468; 15; Howrah Bridge, Kolkata
+Bengaluru|Bangalore|बैंगलोर; 12.9716, 77.5946; 13; Bengaluru, India
+Chennai|Madras|चेन्नई; 13.0827, 80.2707; 13; Chennai, India
+Hyderabad|हैदराबाद; 17.3616, 78.4747; 13; Hyderabad, India
+Pune|Poona|पुणे; 18.5204, 73.8567; 13; Pune, India
+Goa|गोवा; 15.55, 73.76; 11.2; Goa, India
+Jaipur|जयपुर; 26.9239, 75.8267; 13.4; Jaipur, India
+Udaipur|उदयपुर; 24.576, 73.6835; 13.6; Udaipur, India
+Agra|आगरा; 27.1751, 78.0421; 14; Agra, India
+Taj Mahal|ताज महल|ताजमहल; 27.1751, 78.0421; 15.6; Taj Mahal, Agra
+Lucknow|लखनऊ; 26.8467, 80.9462; 13; Lucknow, India
+Banaras|Varanasi|Benares|Kashi|बनारस|वाराणसी|काशी; 25.3109, 83.0107; 14; Varanasi, India
+Amritsar|अमृतसर|ਅੰਮ੍ਰਿਤਸਰ; 31.62, 74.8765; 14.4; Amritsar, India
+Chandigarh|चंडीगढ़|ਚੰਡੀਗੜ੍ਹ; 30.7333, 76.7794; 12.8; Chandigarh, India
+Patiala|पटियाला|ਪਟਿਆਲਾ; 30.3398, 76.3869; 13; Patiala, India
+Ludhiana|लुधियाना; 30.901, 75.8573; 12.8; Ludhiana, India
+Jalandhar; 31.326, 75.5762; 12.8; Jalandhar, India
+Bathinda; 30.211, 74.9455; 12.8; Bathinda, India
+Shimla|शिमला; 31.1048, 77.1734; 13.4; Shimla, India
+Manali|मनाली; 32.2432, 77.1892; 13; Manali, India
+Rishikesh|ऋषिकेश; 30.0869, 78.2676; 13; Rishikesh, India
+Ladakh|लद्दाख; 34.1526, 77.5771; 10; Ladakh, India
+Srinagar|श्रीनगर; 34.0837, 74.7973; 12.6; Srinagar
+Kashmir|कश्मीर|کشمیر; 34.0837, 74.7973; 9; Kashmir
+Punjab|पंजाब|ਪੰਜਾਬ|پنجاب; 31.1, 75.3; 8; Punjab
+Rajasthan|राजस्थान; 26.9, 73.9; 7; Rajasthan, India
+Kerala|केरल; 10.1, 76.4; 7.6; Kerala, India
+Gujarat|गुजरात; 22.7, 71.6; 7; Gujarat, India
+Bihar|बिहार; 25.6, 85.14; 7.4; Bihar, India
+Haryana|हरियाणा; 29.1, 76.4; 7.8; Haryana, India
+Bareilly|बरेली; 28.367, 79.4304; 13; Bareilly, India
+Jhumri Telaiya; 24.434, 85.53; 13; Jhumri Telaiya, India
+Lahore|लाहौर|لاہور|ਲਾਹੌਰ; 31.5822, 74.3294; 13.4; Lahore, Pakistan
+Karachi|कराची|کراچی; 24.8607, 67.0011; 12.8; Karachi, Pakistan
+Islamabad|اسلام آباد; 33.7077, 73.0498; 12.8; Islamabad, Pakistan
+Peshawar|پشاور; 34.015, 71.5805; 13; Peshawar, Pakistan
+Multan|ملتان; 30.1978, 71.4697; 13; Multan, Pakistan
+Dhaka; 23.7285, 90.3985; 13; Dhaka, Bangladesh
+Kathmandu|काठमांडू; 27.7046, 85.3072; 13.8; Kathmandu, Nepal
+Himalaya|Himalayas; 27.9881, 86.925; 9; Himalayas
+Everest|Mount Everest; 27.9881, 86.925; 11; Mount Everest
+Colombo; 6.9271, 79.8612; 13; Colombo, Sri Lanka
+Kabul; 34.5553, 69.2075; 12.8; Kabul, Afghanistan
+Dubai|दुबई|دبئی; 25.1972, 55.2744; 14; Dubai, UAE
+Abu Dhabi; 24.4539, 54.3773; 12.8; Abu Dhabi, UAE
+Mecca|Makkah|मक्का; 21.4225, 39.8262; 14.6; Mecca, Saudi Arabia
+Medina|Madina|Madinah|मदीना; 24.4672, 39.6111; 14.4; Medina, Saudi Arabia
+Jerusalem; 31.7767, 35.2345; 14.6; Jerusalem
+Istanbul|Constantinople; 41.0082, 28.9784; 13.4; Istanbul, Türkiye
+Cairo; 30.0444, 31.2357; 13; Cairo, Egypt
+Paris|पेरिस; 48.8584, 2.2945; 14; Paris, France
+Eiffel Tower; 48.8584, 2.2945; 15.6; Eiffel Tower, Paris
+Champs Elysees|Champs Élysées; 48.8698, 2.3078; 15; Champs-Élysées, Paris
+Montmartre; 48.8867, 2.3431; 15; Montmartre, Paris
+London|Londoner|लंदन|لندن; 51.5007, -0.1246; 13.8; London, England
+Soho; 51.5136, -0.1365; 15.6; Soho, London
+Camden|Camden Town; 51.539, -0.1426; 15; Camden, London
+Piccadilly; 51.51, -0.1347; 15.6; Piccadilly, London
+Waterloo; 51.5031, -0.1132; 15.2; Waterloo, London
+Abbey Road; 51.532, -0.1774; 15.6; Abbey Road, London
+Baker Street; 51.5226, -0.1571; 15.4; Baker Street, London
+Liverpool; 53.4084, -2.9916; 13.6; Liverpool, England
+Penny Lane; 53.387, -2.9195; 15.4; Penny Lane, Liverpool
+Manchester; 53.4808, -2.2426; 13.6; Manchester, England
+Dublin; 53.3498, -6.2603; 13.6; Dublin, Ireland
+Galway; 53.2707, -9.0568; 13.6; Galway, Ireland
+Edinburgh; 55.9533, -3.1883; 13.6; Edinburgh, Scotland
+Amsterdam; 52.3728, 4.8936; 14; Amsterdam, Netherlands
+Berlin; 52.52, 13.405; 13.4; Berlin, Germany
+Rome|Roma; 41.8902, 12.4922; 14; Rome, Italy
+Venice; 45.4371, 12.3326; 14.2; Venice, Italy
+Milan|Milano; 45.4642, 9.19; 13.6; Milan, Italy
+Naples|Napoli; 40.8518, 14.2681; 13.4; Naples, Italy
+Barcelona; 41.3874, 2.1686; 13.6; Barcelona, Spain
+Madrid; 40.4168, -3.7038; 13.6; Madrid, Spain
+Ibiza; 38.9067, 1.4206; 12; Ibiza, Spain
+Lisbon|Lisboa; 38.7223, -9.1393; 13.8; Lisbon, Portugal
+Santorini; 36.4618, 25.3753; 13; Santorini, Greece
+Athens; 37.9715, 23.7257; 13.8; Athens, Greece
+Prague; 50.0875, 14.4213; 14; Prague, Czechia
+Vienna; 48.2082, 16.3738; 13.8; Vienna, Austria
+Moscow; 55.7539, 37.6208; 13.2; Moscow, Russia
+New York|New York City|NYC|न्यूयॉर्क; 40.7549, -73.984; 13.6; New York, USA
+Manhattan; 40.7549, -73.984; 14; Manhattan, New York
+Brooklyn; 40.6943, -73.9865; 14; Brooklyn, New York
+Harlem; 40.8116, -73.9465; 14.6; Harlem, New York
+The Bronx|Bronx; 40.8448, -73.8648; 13; The Bronx, New York
+Times Square; 40.758, -73.9855; 16; Times Square, New York
+Broadway; 40.7603, -73.9845; 15.6; Broadway, New York
+Central Park; 40.7812, -73.9665; 14; Central Park, New York
+Coney Island; 40.5755, -73.9707; 14.6; Coney Island, New York
+Empire State; 40.7484, -73.9857; 16; Empire State Building, New York
+Staten Island; 40.5795, -74.1502; 11.6; Staten Island, New York
+New Jersey; 40.0583, -74.4057; 8; New Jersey, USA
+Los Angeles; 34.0522, -118.2437; 13; Los Angeles, USA
+Hollywood; 34.1016, -118.3267; 14.4; Hollywood, Los Angeles
+Sunset Boulevard|Sunset Blvd; 34.0977, -118.3617; 14.6; Sunset Boulevard, Los Angeles
+Beverly Hills; 34.0736, -118.4004; 14; Beverly Hills, USA
+Mulholland Drive|Mulholland; 34.1255, -118.4; 13; Mulholland Drive, Los Angeles
+Venice Beach; 33.985, -118.4695; 14.8; Venice Beach, Los Angeles
+Santa Monica; 34.0095, -118.497; 14; Santa Monica, USA
+Malibu; 34.0259, -118.7798; 12.6; Malibu, USA
+Compton; 33.8958, -118.2201; 13.4; Compton, USA
+Long Beach; 33.7701, -118.1937; 13; Long Beach, USA
+San Francisco|Frisco; 37.7879, -122.4075; 13.6; San Francisco, USA
+Golden Gate; 37.8199, -122.4783; 13.6; Golden Gate, San Francisco
+Las Vegas|Vegas; 36.1147, -115.1728; 13.8; Las Vegas, USA
+Miami; 25.7743, -80.1937; 13.4; Miami, USA
+South Beach|Miami Beach; 25.7826, -80.1341; 14; Miami Beach, USA
+Chicago; 41.8819, -87.6278; 13.8; Chicago, USA
+Detroit; 42.3314, -83.0458; 13.4; Detroit, USA
+Philadelphia|Philly; 39.9526, -75.1652; 13.6; Philadelphia, USA
+New Orleans; 29.9584, -90.0644; 14; New Orleans, USA
+Nashville; 36.1627, -86.7816; 13.4; Nashville, USA
+Memphis; 35.1495, -90.049; 13.4; Memphis, USA
+Boston; 42.3601, -71.0589; 13.8; Boston, USA
+Seattle; 47.6062, -122.3321; 13.6; Seattle, USA
+Honolulu; 21.3069, -157.8583; 13; Honolulu, Hawaii
+Hawaii; 20.8, -156.4; 7; Hawaii, USA
+California; 36.8, -119.6; 5.6; California, USA
+Texas; 31.2, -99.2; 5.6; Texas, USA
+Tennessee; 35.85, -86.4; 6.6; Tennessee, USA
+Alabama; 32.8, -86.8; 6.6; Alabama, USA
+Louisiana; 31, -92; 6.6; Louisiana, USA
+Mississippi; 32.7, -89.7; 6.6; Mississippi, USA
+Kentucky; 37.6, -85.3; 6.6; Kentucky, USA
+Toronto; 43.6426, -79.3871; 13.6; Toronto, Canada
+Brampton; 43.6858, -79.7599; 12.8; Brampton, Canada
+Vancouver; 49.2827, -123.1207; 13.6; Vancouver, Canada
+Surrey BC; 49.1913, -122.849; 12.6; Surrey, Canada
+Montreal; 45.5019, -73.5674; 13.4; Montreal, Canada
+Havana|Habana|La Habana; 23.1367, -82.3589; 14; Havana, Cuba
+Kingston; 17.9712, -76.7928; 13; Kingston, Jamaica
+Mexico City; 19.4326, -99.1332; 13.4; Mexico City, Mexico
+Tijuana; 32.5149, -117.0382; 13; Tijuana, Mexico
+Medellin|Medellín; 6.2442, -75.5812; 13; Medellín, Colombia
+Bogota|Bogotá; 4.5981, -74.0758; 13; Bogotá, Colombia
+Buenos Aires; -34.6037, -58.3816; 13.6; Buenos Aires, Argentina
+Rio|Rio de Janeiro; -22.9519, -43.2105; 12.8; Rio de Janeiro, Brazil
+Copacabana; -22.9711, -43.1822; 14.4; Copacabana, Rio de Janeiro
+Ipanema; -22.9838, -43.2045; 14.6; Ipanema, Rio de Janeiro
+Sao Paulo|São Paulo; -23.5505, -46.6333; 13.2; São Paulo, Brazil
+San Juan; 18.4655, -66.1057; 13.4; San Juan, Puerto Rico
+Puerto Rico; 18.22, -66.4; 8.4; Puerto Rico
+Sydney; -33.8568, 151.2153; 13.8; Sydney, Australia
+Melbourne; -37.8136, 144.9631; 13.6; Melbourne, Australia
+Lagos; 6.4541, 3.3947; 12.8; Lagos, Nigeria
+Accra; 5.5502, -0.2174; 13; Accra, Ghana
+Johannesburg|Joburg; -26.2041, 28.0473; 13; Johannesburg, South Africa
+Soweto; -26.2485, 27.854; 13; Soweto, South Africa
+Cape Town; -33.9249, 18.4241; 13; Cape Town, South Africa
+Kilimanjaro; -3.0674, 37.3556; 10; Kilimanjaro, Tanzania
+Casablanca; 33.5951, -7.6188; 13.4; Casablanca, Morocco
+Marrakech|Marrakesh; 31.6258, -7.9891; 14; Marrakech, Morocco
+India|Hindustan|Bharat|हिंदुस्तान|हिन्दुस्तान|भारत|इंडिया; 22.4, 79; 4; India
+Pakistan|पाकिस्तान|پاکستان; 30, 69.5; 4.8; Pakistan
+Japan|日本; 36.5, 138; 4.6; Japan
+Korea; 36.3, 127.9; 6; South Korea
+Africa; 3, 20; 2.8; Africa
+Brazil|Brasil; -10.5, -52; 3.6; Brazil
+Jamaica; 18.12, -77.3; 8.2; Jamaica
+Mexico|México; 23.6, -102.5; 4.2; Mexico
+Canada; 57, -100; 3; Canada
+America|USA; 39.5, -98; 3.6; United States
+Australia; -25.5, 134; 3.6; Australia
+England; 52.6, -1.5; 5.8; England
+Ireland; 53.3, -8; 6.2; Ireland
+Scotland; 56.8, -4.2; 6; Scotland
+France; 46.6, 2.4; 5; France
+Spain|España; 40, -3.6; 5.2; Spain
+Italy|Italia; 42.6, 12.6; 5; Italy
+Egypt; 26.8, 30.4; 5; Egypt

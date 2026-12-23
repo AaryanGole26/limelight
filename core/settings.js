@@ -10,6 +10,7 @@ const DEFAULTS = {
   position: 'middle',
   shade: 0.55,
   icons: true,
+  maps: true,                // real maps in the Route style
   iconLook: 'simple',        // simple | emoji
   autoColor: true,
   textColor: '#ffffff',
@@ -35,6 +36,11 @@ const DEFAULTS = {
   clock: true,
   place: 'desktop',          // desktop | saver | top
   saverWait: 3,              // minutes
+  saverOwn: true,            // pause Windows' own screensaver meanwhile
+  saverAny: false,           // also without music
+  playerLyrics: true,
+  playerClock: false,
+  videos: false,
 
   players: ['spotify', 'apple', 'youtube', 'browser'],
   coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches
@@ -54,7 +60,7 @@ const ENUMS = {
   iconLook: ['simple', 'emoji'],
   place: ['desktop', 'saver', 'top'],
 };
-const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [1, 30], glowShare: [0.1, 0.9], artMove: [0, 1], artDim: [0, 0.8] };
+const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [0.5, 60], glowShare: [0.1, 0.9], artMove: [0, 1], artDim: [0, 0.8] };
 
 /** Keep only known keys with valid values, so a damaged file or a bad message can't break the app. */
 function clean(input) {

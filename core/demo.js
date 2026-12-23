@@ -8,7 +8,7 @@ const LRC = `[00:01.00]Turn the city down to a whisper
 [00:17.60]Fire in our hearts, music in the street
 [00:21.40]Hold on
 [00:23.00]We are louder than the thunder
-[00:26.20]We are lighter than our feet
+[00:26.20]Meet me where Shibuya never sleeps
 [00:30.00]And when the morning finds the ocean
 [00:33.40]We will still be keeping time`;
 const TRACK = { title: 'Window Burning Gold', artist: 'The Demo Song', album: 'Limelight', duration: 38 };

@@ -100,7 +100,7 @@ function plain(s) {
 const firstArtist = (a) => String(a || '').split(/\s*(?:,|;|&| x | feat\.? | ft\.? )\s*/i)[0];
 
 /** Best search result for this exact recording, or null. A wrong match is worse than none. */
-function choose(results, track) {
+function choose(results, track, { loose = false } = {}) {
   const title = plain(track.title);
   const artist = plain(firstArtist(track.artist));
   let best = null;
@@ -109,10 +109,11 @@ function choose(results, track) {
     const t = plain(r.trackName);
     if (!(t === title || (title.length > 4 && t.length > 4 && (t.startsWith(title) || title.startsWith(t))))) continue;
     const a = plain(r.artistName);
-    if (artist && !(a.includes(artist) || (a && artist.includes(a)))) continue;
-    const gap = track.duration && r.duration ? Math.abs(r.duration - track.duration) : 1.5;
+    const same = artist && (a.includes(artist) || (a && artist.includes(a))), gap = track.duration && r.duration ? Math.abs(r.duration - track.duration) : 1.5;
+    // Without a matching artist, only the exact title at the exact length will do.
+    if (!same && !(loose && t === title && track.duration && r.duration && gap <= 1.5)) continue;
     if (gap > 3) continue;
-    const score = (r.syncedLyrics ? 100 : 0) + (t === title ? 10 : 0) - gap * 4;
+    const score = (r.syncedLyrics ? 100 : 0) + (t === title ? 10 : 0) + (same ? 20 : 0) - gap * 4;
     if (!best || score > best.score) best = { score, r };
   }
   return best && best.r;
@@ -128,7 +129,7 @@ class Lyrics {
   }
   async json(url, signal) {
     const res = await this.fetch(url, { headers: { 'User-Agent': this.userAgent }, signal });
-    if (res.status === 404) return null;
+    if (res.status === 404 || res.status === 400) return null;
     if (!res.ok) throw new Error('HTTP ' + res.status);
     return res.json();
   }
@@ -145,10 +146,12 @@ class Lyrics {
       const exact = new URLSearchParams(q);
       if (track.album) exact.set('album_name', track.album);
       if (track.duration) exact.set('duration', String(Math.round(track.duration)));
-      rec = await this.json(`${this.base}/api/get?${exact}`, signal);
+      const loose = !track.artist || !!track.loose; rec = track.artist ? await this.json(`${this.base}/api/get?${exact}`, signal) : null;
       if (!rec || (!rec.syncedLyrics && !rec.instrumental)) {
-        const wide = new URLSearchParams({ track_name: plain(track.title) || track.title, artist_name: firstArtist(track.artist) });
-        rec = choose(await this.json(`${this.base}/api/search?${wide}`, signal), track) || rec;
+        const wide = new URLSearchParams({ track_name: plain(track.title) || track.title, artist_name: firstArtist(track.artist) }); if (!track.artist) wide.delete('artist_name');
+        rec = choose(await this.json(`${this.base}/api/search?${wide}`, signal), track, { loose }) || rec;
+        // Browser titles and channel names are often untidy, so try once more with everything in one box.
+        if (loose && !rec?.syncedLyrics) rec = choose(await this.json(`${this.base}/api/search?${new URLSearchParams({ q: `${plain(track.title)} ${firstArtist(track.artist)}`.trim() })}`, signal), track, { loose }) || rec;
       }
     } catch (e) {
       if (signal && signal.aborted) throw e;

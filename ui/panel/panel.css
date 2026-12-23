@@ -26,3 +26,4 @@ select{background:rgba(255,255,255,.09);border:0;border-radius:10px;padding:8px 
 @media (max-height:700px){h1{font-size:36px}}
 .on .round[aria-pressed],#pin{position:relative;color:var(--dim)}.on .round[aria-pressed=true]{background:var(--faint);color:#fff}.on .round[aria-pressed=false]:after{content:'';position:absolute;width:24px;height:1.9px;border-radius:1px;background:currentColor;transform:rotate(-45deg)}#pin[aria-pressed=true]{background:var(--faint);color:#fff}#pin[aria-pressed=true] path{fill:currentColor}
 .card .v>.mini{width:624px;height:384px;right:auto;bottom:auto;transform:scale(.25);transform-origin:0 0}
+.sheet .row{padding-block:5px}.sheet .row small{line-height:1.3}
