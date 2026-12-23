@@ -34,7 +34,12 @@ const DEFAULTS = {
   artMove: 0.7,
   artDim: 0.12,
   clock: true,
-  place: 'desktop',          // desktop | saver | top
+  places: ['desktop'],       // any of desktop, saver, top
+  deskButtons: true,
+  saverButtons: false,       // the mouse brings up buttons instead of closing the screensaver
+  floatWords: false,
+  floatOn: true,             // the floating player, part of "over apps"
+  floatAt: '',               // where it was left: x,y,width,height
   saverWait: 3,              // minutes
   saverOwn: true,            // pause Windows' own screensaver meanwhile
   saverAny: false,           // also without music
@@ -58,8 +63,8 @@ const ENUMS = {
   coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches'],
   fps: [30, 60],
   iconLook: ['simple', 'emoji'],
-  place: ['desktop', 'saver', 'top'],
 };
+const LISTS = { places: ['desktop', 'saver', 'top'], players: ['spotify', 'apple', 'youtube', 'browser'] };
 const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [0.5, 60], glowShare: [0.1, 0.9], artMove: [0, 1], artDim: [0, 0.8] };
 
 /** Keep only known keys with valid values, so a damaged file or a bad message can't break the app. */
@@ -68,10 +73,11 @@ function clean(input) {
   for (const [k, v] of Object.entries(input || {})) {
     if (!(k in DEFAULTS)) continue;
     const d = DEFAULTS[k];
-    if (Array.isArray(d)) { if (Array.isArray(v)) out[k] = v.map(String); continue; }
+    if (Array.isArray(d)) { if (Array.isArray(v)) out[k] = [...new Set(v.map(String))].filter((x) => !LISTS[k] || LISTS[k].includes(x)); continue; }
     if (typeof v !== typeof d) continue;
     if (ENUMS[k] && !ENUMS[k].includes(v)) continue;
     if (RANGES[k]) { if (!Number.isFinite(v)) continue; out[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], v)); continue; }
+    if (k === 'floatAt' && !/^(-?\d+,-?\d+,\d+,\d+)?$/.test(v)) continue;
     if (/Color$|^glow[AB]$/.test(k) && k !== 'autoColor' && k !== 'glowColor' && !/^#[0-9a-f]{6}$/i.test(v)) continue;
     out[k] = v;
   }
@@ -83,6 +89,7 @@ class Settings {
     this.file = path.join(dir, 'settings.json');
     let saved = {};
     try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { /* first run, or unreadable */ }
+    if (typeof saved.place === 'string' && !saved.places) saved.places = [saved.place];   // up to 0.4 only one could be chosen
     this.data = { ...DEFAULTS, ...clean(saved) };
     if (!this.data.keepOffset) this.data.syncOffset = 0;
   }

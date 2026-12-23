@@ -1,13 +1,17 @@
 # Limelight
 
-Word-by-word lyrics over your screen and a glow around its edge, for Spotify, Apple Music and YouTube Music on Windows 10 and 11 (64-bit).
+Moving album art, word-by-word lyrics and a light around the edge of your screen, for Spotify, Apple Music and YouTube Music on Windows 10 and 11 (64-bit).
+
+![The floating player](docs/floating-player.png)
 
 ## Run it
 Unzip the folder anywhere, open it and run `Limelight.exe`. Windows may warn that the app is from an unknown publisher, because it isn't signed.
 Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (installed from the browser, a desktop app, or a tab). No sign-in is needed: Limelight reads what the player tells Windows. With several playing, the one that started last is shown. Switch players off under **Settings → Players**. Music sites in a browser tab work too; ordinary videos are skipped unless **YouTube videos** is on. To tell them apart, Limelight reads browser window titles on this PC. They are not sent anywhere.
 
 - **Ctrl + Alt + L** hides or shows everything.
-- **Settings → Show on** chooses where it appears: on the desktop behind your apps, as a screensaver, or over all apps.
+- **Settings → Where it shows**: on the desktop behind your apps, as a screensaver, over your apps, or any mix of these.
+- **Desktop** has its own play and skip buttons above the taskbar. **Over apps** adds a floating player that you can drag and resize; double-click it for full screen.
+- The screensaver closes at the first mouse movement or key.
 - The moving cover sits behind your desktop icons while a song is open. Turn it off under **Cover**, or from the tray.
 - Click the small cover (bottom left) for the full-screen player. Esc closes it; the arrow keys jump 15 seconds.
 - Closing the window leaves Limelight in the tray. Right-click the tray icon to quit.
@@ -37,17 +41,20 @@ Needs Node.js 22.12 or newer.
 | Moving cover and its looks | `ui/shared/motion.js` |
 | Placing the cover behind the icons | `core/wallpaper.js` |
 | Sharper covers | `core/cover.js` |
+| Song buttons and quick switches | `ui/shared/hud.js`, `ui/dock/` |
 | Jumping within a song | `core/remote.js`, `core/control.ps1` |
-| Full-screen player | `ui/player/` |
+| Full-screen and floating player | `ui/player/` |
 | Control panel | `ui/panel/` |
 
 ## What leaves your PC
-Song title, artist, album and length go to lrclib.net to find lyrics, and artist and album go to Apple's public music search to find a sharper cover. When the Route style shows a real place, OpenFreeMap is asked for that map area; map pieces are kept on this PC. Sound is analysed on your PC and never saved.
+Song title, artist, album and length go to lrclib.net to find lyrics, and artist and album go to Apple's public music search, and then Deezer's if needed, to find a large cover. When the Route style shows a real place, OpenFreeMap is asked for that map area; map pieces are kept on this PC. Sound is analysed on your PC and never saved.
 
 ## Files it keeps
 Settings, saved lyrics, covers and the log are in `%APPDATA%\limelight`.
 
 ## Credits
 Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi and Phosphor Icons (MIT), and MapLibre GL JS (BSD). Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. City positions: GeoNames (CC BY 4.0). Fonts are under the SIL Open Font License; the licences are in `assets/fonts`.
+
+MIT licence. Everything it is built with is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 
 Limelight by Snib.bits. It is not connected to Spotify, Apple, Google, Verci or Lumn.

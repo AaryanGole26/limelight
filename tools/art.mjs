@@ -7,4 +7,4 @@ const png = (svg, n) => sharp(Buffer.from(svg), { density: 300 }).resize(n, n).p
 const sizes = [16, 24, 32, 48, 64, 256], imgs = await Promise.all(sizes.map((n) => png(icon, n)));
 const head = Buffer.alloc(6 + 16 * sizes.length); head.writeUInt16LE(1, 2); head.writeUInt16LE(sizes.length, 4); let at = head.length;
 sizes.forEach((n, i) => { const o = 6 + i * 16; head[o] = head[o + 1] = n === 256 ? 0 : n; head.writeUInt16LE(1, o + 4); head.writeUInt16LE(32, o + 6); head.writeUInt32LE(imgs[i].length, o + 8); head.writeUInt32LE(at, o + 12); at += imgs[i].length; });
-fs.writeFileSync('assets/icon.ico', Buffer.concat([head, ...imgs])); fs.writeFileSync('assets/icon.png', imgs[5]); fs.writeFileSync('assets/tray.png', imgs[2]); fs.writeFileSync('assets/demo-cover.png', await png(cover, 640));
+fs.writeFileSync('assets/icon.ico', Buffer.concat([head, ...imgs])); fs.writeFileSync('assets/icon.png', imgs[5]); fs.writeFileSync('assets/tray.png', imgs[2]); fs.writeFileSync('assets/demo-cover.png', await png(cover, 1200));

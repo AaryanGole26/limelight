@@ -1,22 +1,29 @@
+// The moving cover with the song's buttons: full screen, or as the small floating player (?float).
 import { connect } from '../shared/live.js';
 import { Glow } from '../shared/glow.js';
 import { MotionArt } from '../shared/motion.js';
 import { LyricStage } from '../shared/styles.js';
-import { button, transport, seekbar, mmss } from '../shared/icons-ui.js';
-const $ = (id) => document.getElementById(id); await document.fonts.ready; await Promise.all(['Bricolage', 'JetBrains LL', 'Fraunces LL', 'Unbounded LL', 'Fredoka LL', 'Playfair LL', 'Outfit LL'].map((f) => document.fonts.load(`600 20px '${f}'`)));
-const art = new MotionArt($('art')), glow = new Glow($('glow')), stage = new LyricStage($('words')); let lyrics = true, clock = false;
-const s = await connect((k, v) => { if (k === 'beat') { art.beat(v); stage.beat = Math.max(stage.beat, v); return; } if (k === 'words') stage.setLines(s.words.lines); sync(); });
-const setKeys = transport($('keys')), held = seekbar($('bar'), s), close = () => limelight.send('player', false), set = (p) => limelight.send('change', p);
-const LOOKS = [['original', 'Original'], ['halftone', 'Halftone'], ['letters', 'Letters'], ['mosaic', 'Mosaic'], ['lamps', 'Lamps'], ['stitches', 'Stitches']];
-const looks = LOOKS.map(([v, n]) => { const b = document.createElement('button'); b.className = 't'; b.textContent = n; b.setAttribute('role', 'radio'); b.onclick = () => set({ coverLook: v }); b.dataset.v = v; return b; });
-const tWords = button('words', 'Lyrics', () => set({ playerLyrics: !lyrics })), tLight = button('light', 'Edge glow', () => set({ glowOn: !s.settings.glowOn })), tClock = button('clock', 'Clock', () => set({ playerClock: !clock }));
-$('tools').append(...looks, document.createElement('hr'), tWords, tLight, tClock); const x = button('close', 'Close (Esc)', close, 'round x'); document.body.append(x);
-function sync() { lyrics = s.settings.playerLyrics; clock = s.settings.playerClock; document.body.classList.toggle('sing', lyrics); document.body.classList.toggle('clocked', clock); $('title').textContent = s.song.title || 'Nothing playing'; $('artist').textContent = s.song.artist || 'Play a song in Spotify, Apple Music or YouTube Music'; $('len').textContent = s.song.duration ? mmss(s.song.duration) : ''; setKeys(s); art.set(s.song.cover); stage.options(s.lyricLook()); for (const b of looks) b.setAttribute('aria-checked', b.dataset.v === s.settings.coverLook); tWords.setAttribute('aria-pressed', lyrics); tLight.setAttribute('aria-pressed', s.settings.glowOn); tClock.setAttribute('aria-pressed', clock); $('clock').classList.toggle('on', clock); tick(); fit(); }
-/** While the controls are up, the lyrics shrink into the space above them. */
-function fit() { const w = $('words'), top = w.offsetTop, room = innerHeight - document.querySelector('.hud').offsetHeight - top - innerHeight * 0.015; w.style.setProperty('--fit', Math.max(0.35, Math.min(1, room / w.offsetHeight)).toFixed(4)); } addEventListener('resize', () => fit());
+import { button } from '../shared/icons-ui.js';
+import { hud, fitWords } from '../shared/hud.js';
+const $ = (id) => document.getElementById(id), float = location.search === '?float', body = document.body.classList; body.toggle('float', float);
+await document.fonts.ready; await Promise.all(['Bricolage', 'JetBrains LL', 'Fraunces LL', 'Unbounded LL', 'Fredoka LL', 'Playfair LL', 'Outfit LL'].map((f) => document.fonts.load(`600 20px '${f}'`)));
+const art = new MotionArt($('art')), glow = float ? null : new Glow($('glow')), stage = new LyricStage($('words')); let box = null;
+const lyrics = () => (float ? s.settings.floatWords : s.settings.playerLyrics), clock = () => !float && s.settings.playerClock;
+const s = await connect((k, v) => { if (k === 'beat') { art.beat(v); stage.beat = Math.max(stage.beat, v); return; } if (k === 'words') stage.setLines(s.words.lines); if (box) sync(); });
+box = hud($('hud'), s, { looks: !float, keep: { words: 'floatWords' } }); if (float) $('hud').classList.add('small');
+const close = () => limelight.send(float ? 'float-close' : 'player', false), x = button('close', float ? 'Close' : 'Close (Esc)', close, 'round x'); document.body.append(x);
+function sync() { box.sync(); body.toggle('sing', lyrics()); body.toggle('clocked', clock()); art.set(s.song.cover); stage.options({ ...s.lyricLook(), ...(float ? { maps: false } : {}) }); $('clock').classList.toggle('on', clock()); tick(); fitWords($('words'), $('hud')); }
 function tick() { const d = new Date(); $('clock').children[0].textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('clock').children[1].textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); } setInterval(tick, 1000);
-let rest; const stir = () => { document.body.classList.remove('away'); clearTimeout(rest); rest = setTimeout(() => { if (!document.activeElement?.matches(':focus-visible')) document.body.classList.add('away'); }, 2800); }; let lx, ly;
-addEventListener('pointermove', (e) => { if (e.clientX === lx && e.clientY === ly) return; lx = e.clientX; ly = e.clientY; stage.pointer = { x: lx, y: ly }; stir(); }); addEventListener('pointerdown', stir);
-addEventListener('keydown', (e) => { stir(); const go = { Escape: close, ' ': () => limelight.send('transport', 'toggle'), ArrowLeft: () => limelight.send('transport', 'back'), ArrowRight: () => limelight.send('transport', 'forward') }[e.key]; if (go && !(e.key === ' ' && e.target.tagName === 'BUTTON') && e.target.id !== 'bar') { e.preventDefault(); go(); } });
+let rest; const stir = () => { body.remove('away'); clearTimeout(rest); rest = setTimeout(() => { if (!document.activeElement?.matches(':focus-visible')) body.add('away'); }, float ? 1600 : 2800); }; let lx, ly, drag = false;
+addEventListener('pointermove', (e) => { if (drag) limelight.send('float-move', true); if (e.clientX === lx && e.clientY === ly) return; lx = e.clientX; ly = e.clientY; stage.pointer = { x: lx, y: ly }; stir(); }); addEventListener('pointerdown', stir); addEventListener('resize', () => fitWords($('words'), $('hud')));
+if (float) { // the whole picture is a handle
+  addEventListener('pointerdown', (e) => { if (e.button || e.target.closest('button,.bar,.tools')) return; drag = true; document.body.setPointerCapture(e.pointerId); limelight.send('float-move'); }); for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) addEventListener(ev, () => { drag = false; });
+  addEventListener('dblclick', (e) => { if (!e.target.closest('button,.bar,.tools')) limelight.send('player', true); }); document.documentElement.addEventListener('pointerleave', () => { clearTimeout(rest); rest = setTimeout(() => body.add('away'), 500); });
+}
+addEventListener('keydown', (e) => { stir(); const go = { Escape: close, ' ': () => limelight.send('transport', 'toggle'), ArrowLeft: () => limelight.send('transport', 'back'), ArrowRight: () => limelight.send('transport', 'forward') }[e.key]; if (go && !(e.key === ' ' && e.target.tagName === 'BUTTON') && !e.target.classList?.contains('bar')) { e.preventDefault(); go(); } });
 stage.setLines(s.words.lines); sync(); stir(); let last = performance.now();
-(function draw(now) { requestAnimationFrame(draw); if (now - last < 1000 / s.settings.fps - 2) return; const dt = Math.min(0.1, (now - last) / 1000) || 0.016; last = now; art.render(dt, { ...s.artState(), dim: lyrics ? 0.62 : 1 }); glow.render(dt, { ...s.glowState(), on: s.settings.glowOn, motion: s.clock.playing ? s.settings.glowMotion : 'still' }); $('words').style.opacity = lyrics ? 1 : 0; if (lyrics) stage.say(s.lyricNote()); if (lyrics) stage.render(s.position() + s.settings.syncOffset, dt); const p = held() ?? Math.min(s.position(), s.song.duration || 0); $('bar').style.setProperty('--p', `${s.song.duration ? (p / s.song.duration) * 100 : 0}%`); const m = s.song.duration ? mmss(p) : ''; if ($('now').textContent !== m) $('now').textContent = m; })(last);
+(function draw(now) {
+  requestAnimationFrame(draw); if (document.hidden || now - last < 1000 / s.settings.fps - 2) return; const dt = Math.min(0.1, (now - last) / 1000) || 0.016, on = lyrics(); last = now;
+  art.render(dt, { ...s.artState(), dim: on ? 0.62 : 1 }); glow?.render(dt, { ...s.glowState(), on: s.settings.glowOn, motion: s.clock.playing ? s.settings.glowMotion : 'still' });
+  $('words').style.opacity = on ? 1 : 0; if (on) { stage.say(s.lyricNote()); stage.render(s.position() + s.settings.syncOffset, dt); } box.tick();
+})(last);

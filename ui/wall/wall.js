@@ -1,7 +1,7 @@
 import { connect } from '../shared/live.js';
 import { MotionArt } from '../shared/motion.js';
 await document.fonts.load("700 20px 'JetBrains LL'");
-const canvas = document.getElementById('art'), art = new MotionArt(canvas, 0.85); let covered = false, running = false, last = 0;
+const canvas = document.getElementById('art'), art = new MotionArt(canvas); let covered = false, running = false, last = 0;
 const s = await connect((k, v) => { if (k === 'beat') { if (s.settings.glowMotion === 'beat') art.beat(v); return; } if (k === 'song') show(); wake(); });
 const show = () => { if (s.song.cover) { art.set(s.song.cover); canvas.classList.add('on'); } };
 limelight.on('place', (p) => { covered = p.covered; wake(); });

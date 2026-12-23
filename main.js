@@ -25,14 +25,14 @@ app.commandLine.appendSwitch('disable-component-update');           // no backgr
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let settings, lyrics, covers, tray, player, panel, listener, worker, blocker = null, quitting = false;
+let settings, lyrics, covers, tray, player, floating, dock, panel, listener, worker, blocker = null, quitting = false;
 const overlays = new Map();
 const head = new Playhead();
 const song = { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' };
 let words = { status: 'idle', lines: [], wordLevel: false };
 let sound = { ok: false, note: 'Not started' };
 let link = { ok: true, note: '' };
-let lookup = null, demoTimer = null, coverLookup = null;
+let lookup = null, demoTimer = null, coverLookup = null, smallCover = null;
 let wall = { ok: true, note: '' };
 const arts = new Map();                                          // display id → window with the moving cover
 
@@ -45,7 +45,7 @@ function log(...a) {
 process.on('uncaughtException', (e) => log('error', e && e.stack || e));
 process.on('unhandledRejection', (e) => log('rejection', e && e.stack || e));
 
-const everyone = () => [...overlays.values(), ...arts.values(), player, panel, listener].filter((w) => w && !w.isDestroyed());
+const everyone = () => [...overlays.values(), ...arts.values(), player, floating, dock, panel, listener].filter((w) => w && !w.isDestroyed());
 const send = (w, ch, data) => { if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send(ch, data); };
 const cast = (ch, data) => everyone().forEach((w) => send(w, ch, data));
 const clock = () => ({ pos: head.pos, at: head.at, playing: head.playing });
@@ -80,6 +80,31 @@ function openPlayer() {
   player = new BrowserWindow({ ...b, fullscreen: true, frame: false, show: false, title: 'Limelight player', backgroundColor: '#0b0a0f', icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences });
   player.removeMenu(); lock(player); player.loadURL(page('player')); player.once('ready-to-show', () => player.show()); player.on('closed', () => { player = null; });
 }
+/** The floating player: the moving cover and its buttons in a small window that stays on top. */
+function showFloat() {
+  const s = settings.data, want = s.places.includes('top') && s.floatOn && s.artOn && song.source !== 'none' && !saver.on && !player?.isVisible();
+  if (!want) { if (floating && !floating.isDestroyed() && floating.isVisible()) floating.hide(); return; }
+  if (floating && !floating.isDestroyed()) { if (floating.ready && !floating.isVisible()) floating.showInactive(); return; }
+  const area = screen.getPrimaryDisplay().workArea, [x, y, width, height] = s.floatAt ? s.floatAt.split(',').map(Number) : [area.x + area.width - 560 - 24, area.y + area.height - 350 - 24, 560, 350], seen = screen.getAllDisplays().some(({ workArea: a }) => x + width > a.x + 60 && x < a.x + a.width - 60 && y >= a.y - 10 && y < a.y + a.height - 60);
+  floating = new BrowserWindow({ x: seen ? x : area.x + area.width - width - 24, y: seen ? y : area.y + area.height - height - 24, width, height, minWidth: 440, minHeight: 280, frame: false, show: false, alwaysOnTop: true, skipTaskbar: true, maximizable: false, minimizable: false, fullscreenable: false, title: 'Limelight floating player', backgroundColor: '#0b0a0f', webPreferences });
+  floating.on('page-title-updated', (e) => e.preventDefault()); floating.setAlwaysOnTop(true, 'floating'); floating.removeMenu(); lock(floating); floating.loadURL(page('player') + '?float'); const w = floating;
+  w.once('ready-to-show', () => { w.ready = true; showFloat(); }); w.on('closed', () => { if (floating === w) floating = null; });
+  const keep = () => { clearTimeout(w.keep); w.keep = setTimeout(() => { if (w.isDestroyed()) return; const b = w.getBounds(); settings.set({ floatAt: [b.x, b.y, b.width, b.height].join(',') }); }, 500); }; w.on('moved', keep); w.on('resized', keep); w.on('move', keep); w.on('resize', keep);
+}
+/** Real buttons for the desktop view. The overlay lets clicks through, so they need a small window of their own. */
+function showDock(found) {
+  const s = settings.data, main = screen.getPrimaryDisplay(), want = s.places.includes('desktop') && s.deskButtons && song.source !== 'none' && !saver.on && !s.displaysOff.includes(String(main.id));
+  if (!want) { if (dock && !dock.isDestroyed() && dock.isVisible()) dock.hide(); return; }
+  const a = main.workArea, box = { x: Math.round(a.x + (a.width - 520) / 2), y: a.y + a.height - 226, width: 520, height: 222 };
+  if (!dock || dock.isDestroyed()) {
+    dock = new BrowserWindow({ ...box, transparent: true, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false, thickFrame: false, title: 'Limelight buttons', webPreferences });
+    dock.removeMenu(); lock(dock); dock.loadURL(page('dock')); dock.hwnd = handle(dock); dock.level = ''; const w = dock; w.once('ready-to-show', () => { w.ready = true; showOverlays(); }); return;
+  }
+  if (!dock.ready) return; const b = dock.getBounds(); if (b.x !== box.x || b.y !== box.y) dock.setBounds(box);
+  if (!dock.isVisible()) { dock.showInactive(); dock.level = ''; }
+  if (dock.level === 'bottom' && found.high.includes(dock.hwnd)) dock.level = ''; level(dock, found.bare ? 'bare' : 'bottom'); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
+}
+const handle = (w) => { const h = w.getNativeWindowHandle(); return h.length >= 8 ? Number(h.readBigUInt64LE()) : h.readUInt32LE(); };
 function openOverlay(d) {
   const win = new BrowserWindow({
     ...d.bounds, transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false,
@@ -87,7 +112,7 @@ function openOverlay(d) {
   });
   win.setIgnoreMouseEvents(true);                               // clicks go to whatever is underneath
   win.removeMenu(); lock(win); win.loadURL(page('overlay'));
-  win.displayId = String(d.id); win.bounds = d.bounds; const id = win.getNativeWindowHandle(); win.hwnd = id.length >= 8 ? Number(id.readBigUInt64LE()) : id.readUInt32LE(); win.level = '';
+  win.displayId = String(d.id); win.bounds = d.bounds; win.hwnd = handle(win); win.level = '';
   win.once('ready-to-show', () => { win.setBounds(d.bounds); showOverlays(); });
   return win;
 }
@@ -103,7 +128,7 @@ function syncDisplays() {
   cast('displays', displays());
 }
 /* Where the overlay sits: behind every app, in front of every app, or only while you are away. */
-const saver = new Saver(); let winSaver = null, saverSince = 0;
+const saver = new Saver(); let winSaver = null, saverSince = 0, saverBusy = 0;
 let api = null, apiFailed = false;
 function windowsApi() {
   if (!api && !apiFailed && WIN) { try { api = desktop.connect(require('koffi')); } catch (e) { apiFailed = true; log('desktop mode', e.stack || e); } }
@@ -123,28 +148,30 @@ function level(w, want) {
 }
 function tell(w, state) { const k = JSON.stringify(state); if (w.told !== k) { w.told = k; send(w, 'place', state); } }
 function showOverlays() {
-  const { place, lyricsOn, glowOn } = settings.data, away = place === 'saver';
-  const open = song.source !== 'none', want = away ? saver.on && (settings.data.saverAny || (open && (lyricsOn || glowOn || settings.data.artOn))) : open && (lyricsOn || glowOn);
+  // The screensaver comes first. Otherwise "over apps" also covers the desktop, so it decides the height.
+  const { places, lyricsOn, glowOn } = settings.data, away = places.includes('saver') && saver.on, base = places.includes('top') ? 'top' : places.includes('desktop') ? 'desktop' : '';
+  const open = song.source !== 'none', want = away ? saver.on && (settings.data.saverAny || (open && (lyricsOn || glowOn || settings.data.artOn))) : !!base && open && (lyricsOn || glowOn);
   let found = { bare: false, high: [], covered: [] };
   const live = [...overlays.values()].filter((w) => !w.isDestroyed());
-  if (song.source !== 'none' && place === 'desktop' && (want || arts.size) && windowsApi()) {
-    try { found = desktop.survey(api, live.map((w) => w.hwnd), live.map(pixels)); }
+  if (open && !away && places.includes('desktop') && windowsApi()) {
+    try { found = desktop.survey(api, [...live, dock, floating].filter((w) => w && !w.isDestroyed()).map((w) => w.hwnd ||= handle(w)), live.map(pixels)); }
     catch (e) { if (!grumbled) log('desktop mode', e.stack || e); grumbled = true; }   // still goes to the back below
   }
-  for (const w of arts.values()) if (!w.isDestroyed()) tell(w, { saver: false, covered: found.covered.includes(w.displayId) || !!player?.isVisible() });
+  for (const w of arts.values()) if (!w.isDestroyed()) tell(w, { saver: false, covered: away || found.covered.includes(w.displayId) || !!player?.isVisible() });
+  showDock(found); showFloat();
   for (const w of live) {
     const show = () => { if (!w.isVisible()) { w.showInactive(); w.level = ''; } };
     clearTimeout(want ? w.closing : undefined);
     if (!want) {
       // The screensaver fades out first; everything else just goes.
-      if (w.isVisible() && !w.leaving) { w.leaving = true; tell(w, { saver: false, covered: false }); w.setIgnoreMouseEvents(true); w.closing = setTimeout(() => { w.leaving = false; if (!w.isDestroyed()) { w.hide(); tell(w, { saver: false, covered: true }); } }, away ? 280 : 0); }
+      if (w.isVisible() && !w.leaving) { w.leaving = true; tell(w, { saver: false, covered: false }); w.setIgnoreMouseEvents(true); w.closing = setTimeout(() => { w.leaving = false; if (!w.isDestroyed()) { w.hide(); tell(w, { saver: false, covered: true }); } }, w.saving ? 280 : 0); }
       continue;
     }
     w.leaving = false; show();
     if (w.saving !== away) { w.saving = away; w.setIgnoreMouseEvents(!away); }
-    if (place !== 'desktop') level(w, 'top');
+    if (away || base === 'top') level(w, 'top');
     else { if (w.level === 'bottom' && found.high.includes(w.hwnd)) w.level = ''; level(w, found.bare ? 'bare' : 'bottom'); }
-    tell(w, { saver: away, covered: found.covered.includes(w.displayId) });
+    tell(w, { saver: away, covered: !away && base === 'desktop' && found.covered.includes(w.displayId) });
   }
 }
 let wallApi = null, wallRetry = 0;
@@ -152,7 +179,7 @@ function dropArts() { let had = false; for (const [id, w] of arts) { arts.delete
 function setWall(ok, note) { if (wall.ok !== ok || wall.note !== note) { wall = { ok, note }; if (!ok) log('wallpaper', note); cast('wall', wall); } }
 /** One window per display, between the wallpaper and the icons, while a song is open. */
 function showArts() {
-  const { place, artOn, displaysOff } = settings.data, want = WIN && place === 'desktop' && artOn && song.source !== 'none' && !!song.cover;
+  const { places, artOn, displaysOff } = settings.data, want = WIN && places.includes('desktop') && artOn && song.source !== 'none' && !!song.cover;
   if (!want) { if (arts.size) dropArts(); return; }
   if (Date.now() < wallRetry) return;
   const now = new Map(screen.getAllDisplays().map((d) => [String(d.id), d]));
@@ -172,7 +199,7 @@ function showArts() {
 }
 function realBounds(d) { const a = d.bounds, k = d.scaleFactor; return screen.dipToScreenRect ? screen.dipToScreenRect(null, a) : { x: a.x * k, y: a.y * k, width: a.width * k, height: a.height * k }; }
 function watchPlace() {
-  if (settings.data.place === 'saver') saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, playing: !player?.isVisible() && (settings.data.saverAny || (head.playing && song.source !== 'none')) });
+  if (settings.data.places.includes('saver')) saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, mouse: screen.getCursorScreenPoint(), buttons: settings.data.saverButtons, busy: Date.now() - saverBusy < 1500, playing: !player?.isVisible() && (settings.data.saverAny || (head.playing && song.source !== 'none')) });
   else saver.stop();
   if (!saver.on) saverSince = 0; else saverSince ||= Date.now(); awake();
   showOverlays(); showArts();
@@ -192,21 +219,27 @@ function updateListening() {
 
 /* ---------- the song ---------- */
 function castSong() { cast('song', song); cast('clock', clock()); showOverlays(); updateListening(); awake(); menu(); }
+const colours = (img) => palette(img.resize({ width: 48, height: 48, quality: 'good' }).toBitmap());
+/** Show the small cover from Windows. It is only a stand-in: once a large one is up, it is ignored. */
 function setCover(buf) {
-  song.cover = ''; song.palette = null;
+  smallCover = null; if (song.sharp) return; song.cover = ''; song.palette = null;
   if (!buf || !buf.length) return;
-  const img = nativeImage.createFromBuffer(Buffer.from(buf));
-  if (img.isEmpty()) return;
-  song.palette = palette(img.resize({ width: 48, height: 48, quality: 'good' }).toBitmap());
-  const s = img.getSize(); const k = Math.min(1, 640 / Math.max(s.width, s.height));
+  smallCover = Buffer.from(buf); const img = nativeImage.createFromBuffer(smallCover);
+  if (img.isEmpty()) { smallCover = null; return; }
+  song.palette = colours(img);
+  const s = img.getSize(), k = Math.min(1, 640 / Math.max(s.width, s.height));
   song.cover = (k < 1 ? img.resize({ width: Math.round(s.width * k), quality: 'best' }) : img).toDataURL();
-  if (song.source !== 'demo') sharpen(Buffer.from(buf));
 }
-/** Swap in a larger copy of the same cover once one is found. */
-async function sharpen(small) {
-  coverLookup?.abort(); const me = (coverLookup = new AbortController()), key = song.key, stop = setTimeout(() => me.abort(), 20000);
-  try { const file = await covers.find({ ...song }, small, me.signal); if (file && song.key === key && coverLookup === me) { song.cover = `app://limelight/cache/${path.basename(file)}`; if (!small) song.palette = palette(nativeImage.createFromPath(file).resize({ width: 48, height: 48, quality: 'good' }).toBitmap()); cast('song', song); } else if (!file) log('cover', 'no sharper copy'); }
-  catch (e) { if (!me.signal.aborted) log('cover', e.message || e); } finally { clearTimeout(stop); }
+/** Use a large cover from disk. Every window fades from the small one to this. */
+function useCover(file, from) {
+  const img = nativeImage.createFromPath(file); if (img.isEmpty()) { fs.rmSync(file, { force: true }); return false; }
+  const s = img.getSize(); song.sharp = true; song.coverInfo = `${s.width} × ${s.height}`; song.cover = `app://limelight/cache/${path.basename(file)}`; song.palette = colours(img); log('cover', from, song.coverInfo); return true;
+}
+/** Look for a large cover for the song that just started. */
+async function sharpen() {
+  coverLookup?.abort(); const me = (coverLookup = new AbortController()), key = song.key, stop = setTimeout(() => me.abort(), 20000), here = () => song.key === key && coverLookup === me;
+  try { const got = await covers.find({ ...song }, () => smallCover, me.signal); if (!here()) return; if (got && useCover(got.file, got.from)) cast('song', song); else { song.coverInfo = 'none'; log('cover', 'no match, using the small one'); cast('song', song); } }
+  catch (e) { if (here()) { log('cover', me.signal.aborted ? 'timed out' : e.message || e); song.coverInfo = 'offline'; cast('song', song); coverTimer = setTimeout(() => { if (song.key === key) sharpen(); }, 20000); } } finally { clearTimeout(stop); }
 }
 const tiny = (buf) => { const i = nativeImage.createFromBuffer(buf); return i.isEmpty() ? Buffer.alloc(0) : i.resize({ width: 16, height: 16, quality: 'best' }).toBitmap(); };
 async function findWords() {
@@ -230,9 +263,9 @@ function fromPlayer(m) {
   if (m.type === 'seen') { for (const x of m.list) log('player', x.id, x.kind || '-', x.ok ? 'used ' + x.why : 'skipped: ' + x.why); link = { ...link, skipped: m.list.filter((x) => !x.ok && x.kind).map((x) => `${NAMES[x.kind]} (${x.why})`).join(', ') }; cast('link', link); return; }   // no titles in the log
   if (!link.ok) { link = { ...link, ok: true, note: '' }; cast('link', link); }
   if (song.source === 'demo') return;
-  if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', app: '', appId: '' }); coverLookup?.abort(); clearTimeout(coverTimer); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
+  if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', app: '', appId: '', sharp: false, coverInfo: '' }); coverLookup?.abort(); clearTimeout(coverTimer); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
   song.alone = m.alone; let changed = false, fresh = m.key !== song.key || song.source === 'none';
-  if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: m.name, appId: m.appId, loose: m.player === 'browser' || m.player === 'youtube' }); if (!first) head.newTrack(); if (m.coverSent && !m.cover) setCover(null); changed = true; clearTimeout(coverTimer); coverTimer = setTimeout(() => { if (song.key === m.key && !song.cover) sharpen(null); }, 2500); }
+  if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: m.name, appId: m.appId, loose: m.player === 'browser' || m.player === 'youtube', raw: m.raw, sharp: false, coverInfo: '' }); coverLookup?.abort(); if (!first) head.newTrack(); changed = true; const had = covers.kept(song); clearTimeout(coverTimer); if (had && useCover(had, 'kept')) ; else { if (m.coverSent && !m.cover) setCover(null); coverTimer = setTimeout(() => { if (song.key === m.key) sharpen(); }, 200); } }
   if (song.app !== m.name) { song.app = m.name; changed = true; }
   if (m.coverSent && m.cover) { setCover(m.cover); changed = true; }
   if (m.duration && Math.abs(m.duration - song.duration) > 0.5) { song.duration = m.duration; changed = true; if (!fresh) fresh = words.status !== 'ok'; }
@@ -253,11 +286,11 @@ function setDemo(on) {
   clearInterval(demoTimer); demoTimer = null;
   if (on) {
     lookup?.abort(); lookup = null; clearTimeout(wordTimer);
-    Object.assign(song, { key: 'demo', ...demo.TRACK, source: 'demo', playing: true });
-    try { setCover(fs.readFileSync(path.join(__dirname, 'assets', 'demo-cover.png'))); } catch { setCover(null); }
+    coverLookup?.abort(); clearTimeout(coverTimer); Object.assign(song, { key: 'demo', ...demo.TRACK, source: 'demo', playing: true, sharp: false, coverInfo: '' });
+    song.cover = 'app://limelight/assets/demo-cover.png'; song.palette = colours(nativeImage.createFromPath(path.join(__dirname, 'assets', 'demo-cover.png')));
     head.newTrack(); head.setPlaying(true); words = { status: 'ok', ...parseLRC(demo.LRC) }; cast('words', words);
     demoTimer = setInterval(() => { if (head.current() > demo.TRACK.duration) { head.newTrack(); cast('clock', clock()); } }, 200);
-  } else { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' }); head.setPlaying(false); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); worker?.terminate(); }
+  } else { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', sharp: false, coverInfo: '' }); head.setPlaying(false); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); worker?.terminate(); }
   castSong();
 }
 async function transport(name) {
@@ -276,7 +309,7 @@ async function transport(name) {
 }
 /** Keeps the screen on, and in screensaver mode keeps Windows' own screensaver out of the way. */
 function awake() {
-  const { place, saverOwn, saverAny, keepAwake } = settings.data, music = head.playing && song.source !== 'none', ours = place === 'saver' && saverOwn;
+  const { places, saverOwn, saverAny, keepAwake } = settings.data, music = head.playing && song.source !== 'none', ours = places.includes('saver') && saverOwn;
   if (WIN && !winSaver && ours) { try { const w = require('./core/winsaver'); winSaver = new w.WinSaver({ api: w.connect(require('koffi')), marker: path.join(app.getPath('userData'), 'windows-saver-was-on'), log }); } catch (e) { log('windows screensaver', e.message || e); winSaver = { hold() {} }; } }
   winSaver?.hold(ours && (music || saverAny));
   const rested = saverSince && Date.now() - saverSince > 30 * 60000, want = (music && (keepAwake || ours)) || (ours && saverAny && !rested);   // without music the screen may sleep after half an hour
@@ -300,7 +333,7 @@ function menu() {
     { label: 'Show lyrics', type: 'checkbox', checked: s.lyricsOn, click: () => change({ lyricsOn: !s.lyricsOn }) },
     { label: 'Show moving cover', type: 'checkbox', checked: s.artOn, click: () => change({ artOn: !s.artOn }) },
     { label: 'Show edge glow', type: 'checkbox', checked: s.glowOn, click: () => change({ glowOn: !s.glowOn }) },
-    { label: 'Show on', submenu: [['desktop', 'Desktop only'], ['saver', 'Screensaver'], ['top', 'Over all apps']].map(([id, label]) => ({ label, type: 'radio', checked: s.place === id, click: () => change({ place: id }) })) },
+    { label: 'Show on', submenu: [['desktop', 'Desktop'], ['saver', 'Screensaver'], ['top', 'Over apps']].map(([id, label]) => ({ label, type: 'checkbox', checked: s.places.includes(id), click: () => { const p = settings.data.places; change({ places: p.includes(id) ? p.filter((x) => x !== id) : [...p, id] }); } })) },
     { label: 'Lyric style', submenu: names.map(item) },
     { label: 'Text size', submenu: [[0.75, 'Small'], [1, 'Normal'], [1.25, 'Large'], [1.6, 'Huge']].map(([v, label]) => ({ label, type: 'radio', checked: Math.abs(s.size - v) < 0.06, click: () => change({ size: v }) })) },
     { label: 'Keep the screen on', type: 'checkbox', checked: s.keepAwake, click: () => change({ keepAwake: !s.keepAwake }) }, { type: 'separator' },
@@ -315,11 +348,16 @@ ipcMain.on('change', (_e, p) => change(p));
 ipcMain.on('transport', (_e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n); });
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
 ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
-ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values()]) if (!w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
-ipcMain.on('saver', () => { if (settings.data.place === 'saver' && (head.playing || settings.data.saverAny)) { saver.start(Date.now()); showOverlays(); } });
+ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values(), dock]) if (w && !w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
+ipcMain.on('panel', () => { saver.stop(); player?.close(); openPanel(); showOverlays(); });
+ipcMain.on('saver-off', () => { if (saver.on) { saver.stop(); showOverlays(); } });
+ipcMain.on('saver-busy', () => { saverBusy = Date.now(); });
+ipcMain.on('float-close', () => change({ floatOn: false }));
+let floatFrom = null; ipcMain.on('float-move', (_e, m) => { if (!floating || floating.isDestroyed() || _e.sender !== floating.webContents) return; if (!m) { floatFrom = { b: floating.getBounds(), c: screen.getCursorScreenPoint() }; return; } if (!floatFrom) return; const c = screen.getCursorScreenPoint(); floating.setBounds({ ...floatFrom.b, x: floatFrom.b.x + c.x - floatFrom.c.x, y: floatFrom.b.y + c.y - floatFrom.c.y }); });
+ipcMain.on('saver', () => { if (settings.data.places.includes('saver') && (head.playing || settings.data.saverAny)) { saver.start(Date.now()); showOverlays(); } });
 ipcMain.on('again', () => findWords());
 ipcMain.on('open-log', () => shell.showItemInFolder(logFile));
-ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, panel]) send(w, 'beat', b); });
+ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, floating, panel]) send(w, 'beat', b); });
 ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note) { sound = s; log('sound', s.ok, s.note); cast('sound', sound); } });
 
 app.on('second-instance', openPanel);

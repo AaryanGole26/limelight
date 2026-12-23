@@ -2,6 +2,7 @@ import { connect } from '../shared/live.js';
 import { Glow } from '../shared/glow.js';
 import { MotionArt } from '../shared/motion.js';
 import { LyricStage } from '../shared/styles.js';
+import { hud, fitWords } from '../shared/hud.js';
 
 const stage = new LyricStage(document.getElementById('words'));
 let glow = null; try { glow = new Glow(document.getElementById('glow')); } catch (e) { console.error('glow unavailable: ' + e.message); }
@@ -10,7 +11,7 @@ let place = { saver: false, covered: false };
 let running = false, last = 0, idle = 0;
 const s = await connect((k, v) => {
   if (k === 'beat') { stage.beat = Math.max(stage.beat, v); if (place.saver) art?.beat(v); return; }
-  if (k === 'song' || k === 'settings') backdrop(); if (k === 'song' || k === 'settings' || k === 'words') tick();
+  if (k !== 'beat') box?.sync(); if (k === 'song' || k === 'settings') backdrop(); if (k === 'song' || k === 'settings' || k === 'words') tick();
   if (k === 'words') stage.setLines(s.words.lines);
   if (k === 'settings' || k === 'song') stage.options(s.lyricLook());
   wake();
@@ -20,9 +21,17 @@ const backdrop = () => {
   if (!place.saver) return; const moving = s.settings.artOn && !!s.song.cover; $('#art').style.display = moving ? 'block' : 'none';
   if (moving) { try { art ??= new MotionArt($('#art')); art.set(s.song.cover); } catch (e) { console.error('cover unavailable: ' + e.message); } } else $('#back i').style.backgroundImage = s.song.cover ? `url("${s.song.cover}")` : '';
 };
-const tick = () => { const song = s.song.source !== 'none', on = place.saver && (s.settings.clock || !song), root = document.documentElement.classList; root.toggle('sing', song && s.settings.lyricsOn && s.words.status !== 'ad'); root.toggle('room', s.settings.place === 'saver' && s.settings.clock); document.documentElement.classList.toggle('clock', on); if (!on) return; const d = new Date(); $('#clock span').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('#clock b').textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); };
+const tick = () => { const song = s.song.source !== 'none', on = place.saver && (s.settings.clock || !song), root = document.documentElement.classList; root.toggle('sing', song && s.settings.lyricsOn && s.words.status !== 'ad'); root.toggle('docked', !place.saver && s.settings.deskButtons && s.settings.position === 'bottom' && s.settings.places.includes('desktop')); root.toggle('room', s.settings.clock && (place.saver || !s.settings.places.some((p) => p !== 'saver'))); document.documentElement.classList.toggle('clock', on); if (!on) return; const d = new Date(); $('#clock span').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('#clock b').textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); };
 setInterval(tick, 1000);
-limelight.on('place', (p) => { place = p; document.documentElement.classList.toggle('saver', p.saver); if (p.saver) backdrop(); tick(); wake(); });
+/* Any movement closes the screensaver at once, unless its buttons are wanted: then the mouse brings them up and a click beside them closes it. */
+let box = null, from = null, since = 0, rest = 0; const root = document.documentElement, leave = () => limelight.send('saver-off');
+addEventListener('pointermove', (e) => {
+  if (!place.saver) return; if (!from || performance.now() - since < 700) { from = { x: e.screenX, y: e.screenY }; return; } if (Math.hypot(e.screenX - from.x, e.screenY - from.y) <= 5) return;
+  if (!s.settings.saverButtons) { leave(); return; } from = { x: e.screenX, y: e.screenY };
+  if (!box) { box = hud($('#hud'), s); $('#hud').hidden = false; box.sync(); } root.classList.add('stir'); fitWords($('#words'), $('#hud')); clearTimeout(rest); rest = setTimeout(() => root.classList.remove('stir'), 3000);
+});
+addEventListener('pointerdown', (e) => { if (!place.saver || performance.now() - since < 700) return; if (s.settings.saverButtons && e.target.closest('#hud button,#hud .bar,#hud .tools')) limelight.send('saver-busy'); else leave(); });
+limelight.on('place', (p) => { if (p.saver && !place.saver) { from = null; since = performance.now(); } if (!p.saver) root.classList.remove('stir'); place = p; document.documentElement.classList.toggle('saver', p.saver); if (p.saver) backdrop(); tick(); wake(); });
 limelight.on('pointer', (p) => { stage.pointer = p; });
 await document.fonts.ready; await Promise.all(["700 20px 'Bricolage'", "700 20px 'Fraunces LL'", "700 20px 'Unbounded LL'", "600 20px 'Fredoka LL'", "500 20px 'JetBrains LL'"].map((f) => document.fonts.load(f)));
 stage.options(s.lyricLook()); stage.setLines(s.words.lines);
@@ -34,7 +43,7 @@ function draw(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const on = s.song.source !== 'none', playing = s.clock.playing;
   glow?.render(dt, { ...s.glowState(), on: (on || place.saver) && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
-  if (place.saver && o.artOn && s.song.cover) art?.render(dt, s.artState());
+  if (place.saver && box && root.classList.contains('stir')) box.tick(); if (place.saver && o.artOn && s.song.cover) art?.render(dt, s.artState());
   document.getElementById('words').style.opacity = on && o.lyricsOn ? 1 : 0;   // not visibility: the words set their own
   if (on && o.lyricsOn) stage.say(place.saver ? s.lyricNote() : ''); if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
   idle = playing && on && (o.glowOn || o.lyricsOn) ? 0 : idle + dt;

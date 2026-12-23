@@ -1,0 +1,23 @@
+# What Limelight is built with
+
+| Part | Licence | Where |
+|---|---|---|
+| Electron | MIT | bundled when built |
+| koffi | MIT | npm |
+| @coooookies/windows-smtc-monitor | MIT | npm |
+| MapLibre GL JS | BSD-3-Clause | `ui/vendor`, licence beside it |
+| Phosphor Icons | MIT | `ui/shared/glyphs.js`, licence in `assets` |
+| Bricolage Grotesque, Fraunces, Fredoka, JetBrains Mono, Outfit, Playfair Display, Unbounded | SIL Open Font License 1.1 | `assets/fonts`, licences beside them |
+| City positions from GeoNames | CC BY 4.0 | `ui/shared/places.js` |
+
+## Online services
+
+These are used while the app runs. Nothing from them is stored in this repository. Each has its own terms.
+
+| Service | Used for |
+|---|---|
+| LRCLIB | synced lyrics |
+| Apple iTunes Search, Deezer | large album covers |
+| OpenFreeMap (© OpenMapTiles, data from OpenStreetMap) | maps in the Route style |
+
+Lyrics and album covers belong to their owners.
