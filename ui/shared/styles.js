@@ -330,7 +330,8 @@ class Dust {
   // Words made of loose grains. They gather for each phrase and move aside for the mouse pointer.
   constructor(s) { this.s = s; this.c = el('canvas', '', s.root); this.shape = new Map(); this.w = this.scene ? 5200 : 7000; this.n = this.w + (this.scene ? 6200 : 0); this.wantsPointer = true;
     const gl = (this.gl = this.c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }));
-    if (gl) {
+    if (!gl) { this.c.remove(); return new Sweep(s); }      // no graphics acceleration: use the plain style
+    {
       this.u = program(gl, `attribute vec2 p; attribute float a; varying float v; uniform vec2 res; uniform float size;
         void main(){ v=a; gl_Position=vec4(p.x/res.x*2.-1.,1.-p.y/res.y*2.,0.,1.); gl_PointSize=size; }`,
         `precision mediump float; varying float v; uniform vec3 c0,c1; uniform float shade, vis;

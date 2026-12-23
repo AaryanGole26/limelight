@@ -35,7 +35,7 @@ function draw(now) {
   const on = s.song.source !== 'none', playing = s.clock.playing;
   glow?.render(dt, { ...s.glowState(), on: on && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
   if (place.saver && o.artOn) art?.render(dt, s.artState());
-  document.getElementById('words').style.visibility = on && o.lyricsOn ? 'visible' : 'hidden';
+  document.getElementById('words').style.opacity = on && o.lyricsOn ? 1 : 0;   // not visibility: the words set their own
   if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
   idle = playing && on && (o.glowOn || o.lyricsOn) ? 0 : idle + dt;
   if (idle > 3 && !place.saver) { running = false; return; }                     // nothing is moving: stop drawing until something changes

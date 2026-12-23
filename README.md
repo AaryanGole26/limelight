@@ -46,3 +46,5 @@ Settings, saved lyrics, covers and the log are in `%APPDATA%\limelight`.
 
 ## Credits
 Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi and Phosphor Icons (MIT). Fonts are under the SIL Open Font License; the licences are in `assets/fonts`.
+
+Limelight by Snib.bits. It is not connected to Spotify, Apple, Google, Verci or Lumn.
