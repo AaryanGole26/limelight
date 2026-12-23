@@ -1,6 +1,6 @@
 // The moving artwork: the flat looks from motion.js, and the 3D scenes, which are only loaded once one is chosen.
 import { MotionArt } from './motion.js';
-export const DEEP = new Set(['tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon']);
+export const DEEP = new Set(['album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon']);
 export class Art {
   constructor(canvas, scale = 1) { this.canvas = canvas; this.scale = scale; this.flat = new MotionArt(canvas, scale); this.deep = null; this.shown = 0; }
   async load() {

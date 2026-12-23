@@ -301,6 +301,24 @@ class Alerts {
       const pos = i - k - (1 - p) * (k === i ? 1 : 1), age = Math.round(t - line.start), dp = Math.max(0, pos); n.when.textContent = age < 3 ? 'now' : age + 's'; n.c.style.transform = `translateY(${pos * 4.75}em) scale(${(k === i ? 0.86 + 0.14 * p : 1) - dp * 0.035})`; n.c.style.opacity = k === i ? p : 1 - dp * 0.27; n.c.style.zIndex = 9 - (i - k); for (const { x, w } of n.ws) x.style.opacity = t > w.start - 0.05 ? 1 : 0.38; }
   }
 }
+class Scroll {
+  // Every line of the song in one column that scrolls along. The line being sung is lit, word by word.
+  constructor(s) {
+    this.s = s; this.stays = true; this.box = el('div', 'page', s.root); this.list = el('div', 'roll', this.box); this.rows = []; this.at = -1; this.y = null; this.of = [];
+    this.box.style.fontSize = Math.min(s.w * 0.07, s.h * 0.062) * (s.o.size || 1) * ((FONTS[s.o.font] || FONTS.bricolage).k || 1) + 'px';
+    s.lines.forEach((line, k) => {
+      const from = k ? s.lines[k - 1].words.at(-1)?.end ?? s.lines[k - 1].end : 0, to = line.start - LEAD; if (to - from > (k ? 7 : 4)) { const e = el('div', 'rest', this.list); this.rows.push({ e, from: k ? from + 1 : 0, to, dots: [0, 1, 2].map(() => el('i', '', e)) }); }
+      const e = el('div', 'line', this.list), ws = line.words.map((w) => { const x = el('span', '', e, w.text); const ic = s.icon(w); if (ic) el('span', 'ic', x, ic); if (!w.glue) e.append(' '); return { x, w }; }); this.of[k] = this.rows.push({ e, ws }) - 1; });
+    for (const r of this.rows) r.mid = r.e.offsetTop + r.e.offsetHeight / 2;
+  }
+  frame(t, i, early) {
+    const R = this.rows; if (!R.length) return; let at = early ? 0 : this.of[i]; const after = R[at + 1]; if (!early && after?.dots && t > after.from) at++;
+    if (at !== this.at) { for (const w of R[this.at]?.ws || []) w.x.style.opacity = ''; this.at = at; R.forEach((r, k) => { r.e.className = (r.dots ? 'rest' : 'line') + (k < at ? ' past' : k === at ? ' now' : ''); }); }
+    const now = R[at]; if (now.dots) { const p = (t - now.from) / Math.max(0.1, now.to - now.from); now.dots.forEach((d, k) => { const q = clamp(p * 3 - k); d.style.opacity = 0.3 + 0.7 * q; d.style.transform = `scale(${0.82 + 0.24 * q + 0.07 * Math.sin(t * 2.6 - k * 0.7)})`; }); }
+    else for (const { x, w } of now.ws) x.style.opacity = (0.5 + 0.5 * clamp((t - w.start + 0.06) / Math.max(0.14, (w.end - w.start) * 0.8))).toFixed(3);
+    const goal = now.mid, far = this.y == null || Math.abs(goal - this.y) > this.s.h * 1.5; this.y = far ? goal : this.y + (goal - this.y) * (1 - Math.exp(-this.s.dt * 5.5)); this.list.style.transform = `translateY(${(this.s.h * (this.s.y < 0.4 ? 0.28 : this.s.y > 0.6 ? 0.62 : 0.44) - this.y).toFixed(2)}px)`;
+  }
+}
 class Payments {
   // The song as a list of payments. A line costs ten dollars a word, and the total climbs as it is sung.
   constructor(s) { this.s = s; this.box = el('div', 'pay', s.root); this.box.style.fontSize = '1.9em'; const h = el('div', 'top', this.box); el('span', '', h, 'Spent on this song'); this.sum = el('b', '', h); this.list = el('div', 'list', this.box); this.nodes = new Map(); }
@@ -431,6 +449,7 @@ export const STYLES = {
   web: { cat: 'scene', name: 'Web', about: 'A spider spins a web for each line, stopping at every word.', make: Web },
   poster: { cat: 'type', name: 'Poster', about: 'A block of capitals with every line stretched to the same width.', make: Poster },
   glide: { cat: 'type', name: 'Glide', about: 'Short phrases slide through while a band of light crosses them.', make: Glide },
+  scroll: { cat: 'type', name: 'Scroll', about: 'The whole song in one column that scrolls along, with the current line lit.', make: Scroll },
   satin: { cat: 'type', name: 'Satin', about: 'Words wiped in with a long, soft edge.', make: Satin },
   vinyl: { cat: 'grain', name: 'Vinyl', about: 'A turning record made of grains, with the words in front. It parts around your pointer.', make: Vinyl },
   rose: { cat: 'grain', name: 'Rose', about: 'A rose made of grains, turning on its stem behind the words. It parts around your pointer.', make: Rose },
@@ -464,6 +483,7 @@ export class LyricStage {
   get wantsPointer() { return !!this.style?.wantsPointer; }
   /** Intros and long breaks: three dots fill up above the line that comes next, so a quiet spell doesn't look broken. */
   wait(t, i) {
+    if (this.style.stays) { this.dots.style.opacity = this.note.style.opacity = 0; return; }   // it shows its own breaks
     const L = this.lines, next = L[i + 1], from = i < 0 ? 0 : L[i].out + 0.9, to = next ? next.start - LEAD - 0.25 : 0, on = next && to - from > 2 && t > from && t < to, a = on ? clamp((t - from) / 0.5) * clamp((to - t) / 0.3) : 0; this.dots.style.opacity = a; this.note.style.opacity = a * 0.62; if (!on) return;
     if (this.text !== next.text) { this.text = next.text; this.note.textContent = next.text; }
     const p = (t - from) / (to - from); [...this.dots.children].forEach((d, k) => { const q = clamp(p * 3 - k); d.style.opacity = 0.28 + 0.72 * q; d.style.transform = `scale(${0.8 + 0.3 * q + 0.09 * Math.sin(t * 2.6 - k * 0.7)})`; });
@@ -471,6 +491,6 @@ export class LyricStage {
   render(t, dt = 0.016) {
     if (!this.root) return false; this.dt = dt; this.beat *= Math.exp(-dt * 7);
     const L = this.lines; let lo = 0, hi = L.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].start - LEAD <= t) { i = m; lo = m + 1; } else hi = m - 1; }
-    this.wait(t, i); const show = (i >= 0 && t < L[i].out + 1.2) || (!!this.style.scene && L.length > 0); this.root.style.visibility = show ? 'visible' : 'hidden'; if (show) this.style.frame(t, Math.max(0, i), i < 0); return show;
+    this.wait(t, i); const show = (i >= 0 && t < L[i].out + 1.2) || (!!(this.style.scene || this.style.stays) && L.length > 0); this.root.style.visibility = show ? 'visible' : 'hidden'; if (show) this.style.frame(t, Math.max(0, i), i < 0); return show;
   }
 }

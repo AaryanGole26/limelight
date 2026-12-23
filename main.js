@@ -353,7 +353,7 @@ function change(patch) {
 }
 function menu() {
   if (!tray) return; const s = settings.data;
-  const names = ['sweep', 'stack', 'punch', 'focus', 'reel', 'wall', 'cascade', 'lens', 'poster', 'glide', 'satin', 'terminal', 'stars', 'branch', 'web', 'chat', 'alerts', 'payments', 'route', 'dust', 'vinyl', 'rose'];
+  const names = ['sweep', 'scroll', 'stack', 'punch', 'focus', 'reel', 'wall', 'cascade', 'lens', 'poster', 'glide', 'satin', 'terminal', 'stars', 'branch', 'web', 'chat', 'alerts', 'payments', 'route', 'dust', 'vinyl', 'rose'];
   const item = (id) => ({ label: id[0].toUpperCase() + id.slice(1), type: 'radio', checked: s.style === id, click: () => change({ style: id }) }), pins = names.filter((n) => s.pins.includes(n));
   tray.setToolTip(song.title ? `Limelight: ${song.title}`.slice(0, 120) : 'Limelight');
   tray.setContextMenu(Menu.buildFromTemplate([

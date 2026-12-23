@@ -8,7 +8,7 @@ export function bright(hex, want = 0.62) {
   return '#' + c.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 }
 /** Scenes with an object in the middle. Lyrics go beside those instead of on top. */
-const BESIDE = new Set(['tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse']);
+const BESIDE = new Set(['album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse']);
 export async function connect(onChange) {
   const s = await limelight.everything(); s.beats = []; s.level = 0; s.levelAt = 0; s.startedAt = performance.now(); let was = s.song.key + s.clock.playing, sung = !!s.words.lines.length;
   for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'wall', 'cast']) limelight.on(k, (d) => { s[k] = d; if (k === 'words' && d.status !== 'searching') sung = !!d.lines.length; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });

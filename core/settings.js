@@ -43,13 +43,14 @@ const DEFAULTS = {
   saverWait: 3,              // minutes
   saverOwn: true,            // pause Windows' own screensaver meanwhile
   saverAny: false,           // also without music
+  beforeAlbum: '',           // the lyric style, and whether lyrics were on, before the album page was chosen
   castAuto: false,           // send the player to a screen as soon as one is connected
   playerLyrics: true,
   playerClock: false,
   videos: false,
 
   players: ['spotify', 'apple', 'youtube', 'browser'],
-  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches | tv | deck | dj | tape | halo | bars | pulse | horizon
+  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches | album | tv | deck | dj | tape | halo | bars | pulse | horizon
   displaysOff: [],
   fps: 60,
   keepAwake: false,
@@ -61,7 +62,7 @@ const ENUMS = {
   position: ['top', 'middle', 'bottom'],
   glowColor: ['album', 'two', 'custom'],
   glowMotion: ['still', 'drift', 'beat', 'rush', 'spectrum', 'chase', 'breathe', 'neon', 'aurora', 'fire', 'stage', 'sparkle', 'runway'],
-  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon'],
+  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon'],
   fps: [30, 60],
   iconLook: ['simple', 'emoji'],
 };
@@ -95,7 +96,10 @@ class Settings {
     if (!this.data.keepOffset) this.data.syncOffset = 0;
   }
   set(patch) {
-    const ok = clean(patch);
+    const ok = clean(patch), d = this.data;
+    // The album page is a cover look and a lyric style together. Leaving it puts the earlier lyrics back.
+    if (ok.coverLook === 'album' && d.coverLook !== 'album') { ok.beforeAlbum = [d.style, +d.lyricsOn, +d.playerLyrics].join('|'); ok.style = 'scroll'; ok.lyricsOn = ok.playerLyrics = true; }
+    else if (ok.coverLook && ok.coverLook !== 'album' && d.coverLook === 'album' && d.beforeAlbum) { const [style, on, inPlayer] = d.beforeAlbum.split('|'); if (d.style === 'scroll' && !ok.style) ok.style = style; if (d.lyricsOn && on === '0') ok.lyricsOn = false; if (d.playerLyrics && inPlayer === '0') ok.playerLyrics = false; ok.beforeAlbum = ''; }
     Object.assign(this.data, ok);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.save(), 300);
