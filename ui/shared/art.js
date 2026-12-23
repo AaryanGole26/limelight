@@ -14,6 +14,8 @@ export class Art {
   render(dt, state = {}) {
     const want = DEEP.has(state.look) && !((state.haze || 0) > 0.03) && !this.failed; if (want) this.load(); let live = false;
     if (this.deep) { const go = want ? 1 : 0; if (go) this.last = state.look; this.shown += (go - this.shown) * (1 - Math.exp(-dt * 7)); if (Math.abs(go - this.shown) < 0.01) this.shown = go; if (this.shown > 0) { try { this.deep.render(dt, { ...state, look: this.last }); } catch (e) { console.error('3D scene stopped: ' + (e.message || e)); this.failed = true; this.shown = 0; } live = true; } this.deep.canvas.style.opacity = this.shown; }
-    if (this.shown < 1) live = this.flat.render(dt, state) || live; return live && (state.playing !== false || this.shown < 1 || this.flat.blend < 1);
+    if (this.shown < 1) live = this.flat.render(dt, state) || live; // After a pause, a jump or a new song the scenes need a few seconds to finish moving. Then they rest.
+    const now = [state.playing, state.title, state.look, Math.round((state.progress || 0) * 150)].join('|'); this.calm = now === this.was ? this.calm + dt : 0; this.was = now;
+    return live && (state.playing !== false || this.shown < 1 || this.flat.blend < 1 || (this.shown > 0 && this.calm < 8));
   }
 }

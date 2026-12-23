@@ -9,7 +9,7 @@ function draw(now) {
   if (covered) { running = false; return; }                      // hidden behind an app: rest
   if (now - last < 1000 / s.settings.fps - 2) { requestAnimationFrame(draw); return; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
-  if (art.render(dt, { ...s.artState(), side: s.beside() && s.settings.lyricsOn ? 1 : 0 })) requestAnimationFrame(draw); else running = false;
+  if (art.render(dt, { ...s.artState(), side: s.beside() && s.settings.lyricsOn ? 1 : 0, raise: s.settings.deskButtons ? 1 : 0 })) requestAnimationFrame(draw); else running = false;
 }
 function wake() { if (!running) { running = true; last = performance.now() - 16; requestAnimationFrame(draw); } }
 show(); wake(); limelight.send('ready');
