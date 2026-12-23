@@ -4,7 +4,7 @@ const D = [{ id: 'a', x: 0, y: 0, width: 1920, height: 1040 }];
 const win = (h, o = {}) => ({ h, cls: 'Chrome_WidgetWin_1', visible: true, titled: true, ex: 0, cloaked: false, r: [100, 100, 900, 700], ...o });
 const desk = win(99, { cls: 'Progman', icons: true, r: [0, 0, 1920, 1080] }), bar = win(98, { cls: 'Shell_TrayWnd', ex: 0x80 }), OV = 7, ov = win(OV);
 const look = (...list) => { const by = new Map(list.map((w) => [w.h, w])); return survey({ first: () => list[0].h, next: (h) => list[list.findIndex((w) => w.h === h) + 1]?.h || 0, visible: (h) => by.get(h).visible, titled: (h) => by.get(h).titled, ex: (h) => by.get(h).ex, cls: (h) => by.get(h).cls, cloaked: (h) => by.get(h).cloaked, rect: (h) => { const [left, top, right, bottom] = by.get(h).r; return { left, top, right, bottom }; }, hasIcons: (h) => !!by.get(h).icons }, [OV], D); };
-test('an app is open: overlay belongs at the back', () => assert.deepEqual(look(bar, win(1), ov, desk), { bare: false, high: [], covered: [] }));
+test('an app is open: overlay belongs at the back', () => assert.deepEqual(look(bar, win(1), ov, desk), { bare: false, high: [], covered: [], hidden: [], last: 1 }));
 test('overlay ended up over an app: it is reported', () => assert.deepEqual(look(ov, win(1), desk).high, [OV]));
 test('Win + D lifts the desktop above apps and overlay', () => assert.equal(look(bar, desk, win(1), ov).bare, true));
 test('everything minimised, hidden or only helpers', () => assert.equal(look(bar, win(1, { visible: false }), win(2, { cloaked: true }), win(3, { ex: 0x80 }), win(4, { titled: false }), win(5, { ex: 0x20 }), ov, desk).bare, true));

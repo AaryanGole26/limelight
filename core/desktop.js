@@ -21,7 +21,7 @@ function connect(koffi) {
     cloaked: (h) => { const v = [0]; return f.dwm(h, 14, v, 4) === 0 && v[0] !== 0; },
     rect: (h) => { const r = {}; return f.rect(h, r) ? r : null; },
     hasIcons: (h) => !!Number(f.child(h, 0, 'SHELLDLL_DefView', null)),
-    bottom: (h) => f.place(h, 1, 0, 0, 0, 0, 0x213), topmost: (h) => f.place(h, -1, 0, 0, 0, 0, 0x213), normal: (h) => f.place(h, -2, 0, 0, 0, 0, 0x213),
+    bottom: (h) => f.place(h, 1, 0, 0, 0, 0, 0x213), after: (h, above) => f.place(h, above, 0, 0, 0, 0, 0x213), topmost: (h) => f.place(h, -1, 0, 0, 0, 0, 0x213), normal: (h) => f.place(h, -2, 0, 0, 0, 0, 0x213),
   };
 }
 
@@ -30,19 +30,32 @@ function connect(koffi) {
  * bare:    no app is in front of the desktop (all minimised, or Win + D)
  * high:    overlays that have ended up in front of an app
  * covered: displays completely hidden by one app window
+ * hidden:  overlays that have ended up behind the desktop itself, where nobody can see them
+ * last:    the app or widget lying closest to the desktop; the overlays belong right under it
  */
 function survey(api, overlays, displays) {
-  const mine = new Set(overlays), seen = [], high = new Set(), covered = new Set(); let bare = true;
+  const mine = new Set(overlays), seen = [], high = new Set(), covered = new Set(); let bare = true, last = 0, found = false;
   for (let h = api.first(), n = 0; h && n < 3000; h = api.next(h), n++) {
     if (mine.has(h)) { seen.push(h); continue; }
     if (!api.visible(h)) continue;
     const cls = api.cls(h);
-    if ((cls === 'Progman' || cls === 'WorkerW') && api.hasIcons(h)) break;
+    if ((cls === 'Progman' || cls === 'WorkerW') && api.hasIcons(h)) { found = true; break; }
     if (SHELL.has(cls) || !api.titled(h) || api.ex(h) & (EX_TOOL | EX_SEE_THROUGH | EX_NO_ACTIVATE) || api.cloaked(h)) continue;
     const r = api.rect(h); if (!r || r.right - r.left < 60 || r.bottom - r.top < 60) continue;
-    bare = false; for (const o of seen) high.add(o);
+    bare = false; last = h; for (const o of seen) high.add(o);
     for (const d of displays) if (r.left <= d.x + 2 && r.top <= d.y + 2 && r.right >= d.x + d.width - 2 && r.bottom >= d.y + d.height - 2) covered.add(d.id);
   }
-  return { bare, high: [...high], covered: [...covered] };
+  return { bare, high: [...high], covered: [...covered], hidden: found ? overlays.filter((o) => !seen.includes(o)) : [], last };
 }
-module.exports = { connect, survey };
+/**
+ * Keep one overlay on the desktop: above the wallpaper and icons, below every app and widget.
+ * Being sent to the very back is not enough. A widget on the desktop, or Win + D, can lift the desktop in front of it.
+ * was: what this returned last time. under: the window to lie beneath, if not the last app.
+ */
+function settle(api, h, found, was, under = found.last) {
+  const want = found.bare ? 'bare' : 'under', wrong = found.hidden.includes(h) || (want === 'under' && found.high.includes(h));
+  if (was === want && !wrong) return want;
+  if (want === 'bare') api.topmost(h); else api.after(h, under || found.last);
+  return want;
+}
+module.exports = { connect, survey, settle };

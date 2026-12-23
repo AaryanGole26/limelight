@@ -102,7 +102,7 @@ function showDock(found) {
   }
   if (!dock.ready) return; const at = JSON.stringify(box); if (dock.at !== at) { dock.at = at; dock.setBounds(box); }   // compared with what was asked for: scaled screens report rounded numbers
   if (!dock.isVisible()) { dock.showInactive(); dock.level = ''; }
-  if (dock.level === 'bottom' && found.high.includes(dock.hwnd)) dock.level = ''; level(dock, found.bare ? 'bare' : 'bottom'); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
+  level(dock, 'desktop', found); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
 }
 /** Makes sure a press on the desktop buttons gets through, whatever Windows does with it. */
 let press = null;
@@ -164,18 +164,18 @@ function pixels(w) {
   return { id: w.displayId, ...(screen.dipToScreenRect ? screen.dipToScreenRect(null, a) : { x: a.x * k, y: a.y * k, width: a.width * k, height: a.height * k }) };
 }
 let grumbled = false;
-function level(w, want) {
-  if (w.level === want) return; w.level = want;
-  if (want === 'top') { w.setAlwaysOnTop(true, 'screen-saver'); return; }
-  w.setAlwaysOnTop(false);
-  if (want === 'bare') windowsApi()?.topmost(w.hwnd); else windowsApi()?.bottom(w.hwnd);
+function level(w, want, found, under) {
+  if (want === 'top') { if (w.level !== 'top') { w.level = 'top'; w.setAlwaysOnTop(true, 'screen-saver'); } return; }
+  if (w.level !== 'bare' && w.level !== 'under') w.setAlwaysOnTop(false); const a = windowsApi(); if (!a) { w.level = 'under'; return; }
+  if (w.level && found.hidden.includes(w.hwnd) && !w.lostOnce) { w.lostOnce = true; log('desktop mode', w.getTitle(), 'was behind the desktop, brought back'); }
+  w.level = desktop.settle(a, w.hwnd, found, w.level, under);
 }
 function tell(w, state) { const k = JSON.stringify(state); if (w.told !== k) { w.told = k; send(w, 'place', state); } }
 function showOverlays() {
   // The screensaver comes first. Otherwise "over apps" also covers the desktop, so it decides the height.
   const { places, lyricsOn, glowOn } = settings.data, away = places.includes('saver') && saver.on, base = places.includes('top') ? 'top' : places.includes('desktop') ? 'desktop' : '';
   const open = song.source !== 'none', want = away ? saver.on && (settings.data.saverAny || (open && (lyricsOn || glowOn || settings.data.artOn))) : !!base && open && (lyricsOn || glowOn);
-  let found = { bare: false, high: [], covered: [] };
+  let found = { bare: false, high: [], covered: [], hidden: [], last: 0 };
   const live = [...overlays.values()].filter((w) => !w.isDestroyed());
   if (open && !away && places.includes('desktop') && windowsApi()) {
     try { found = desktop.survey(api, [...live, dock, floating].filter((w) => w && !w.isDestroyed()).map((w) => w.hwnd ||= handle(w)), live.map(pixels)); }
@@ -194,7 +194,7 @@ function showOverlays() {
     w.leaving = false; show();
     if (w.saving !== away) { w.saving = away; w.setIgnoreMouseEvents(!away); }
     if (away || base === 'top') level(w, 'top');
-    else { if (w.level === 'bottom' && found.high.includes(w.hwnd)) w.level = ''; level(w, found.bare ? 'bare' : 'bottom'); }
+    else level(w, 'desktop', found, dock && !dock.isDestroyed() && dock.isVisible() && dock.level === 'under' ? dock.hwnd : undefined);   // the buttons stay in front of the lyrics
     tell(w, { saver: away, covered: !away && base === 'desktop' && found.covered.includes(w.displayId) });
   }
 }
