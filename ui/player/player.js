@@ -24,6 +24,6 @@ addEventListener('keydown', (e) => { stir(); const go = { Escape: close, ' ': ()
 stage.setLines(s.words.lines); sync(); stir(); let last = performance.now();
 (function draw(now) {
   requestAnimationFrame(draw); if (document.hidden || now - last < 1000 / s.settings.fps - 2) return; const dt = Math.min(0.1, (now - last) / 1000) || 0.016, on = lyrics(); last = now;
-  art.render(dt, { ...s.artState(), dim: on && s.sung() && !s.beside() ? 0.62 : 1, side: on && s.beside() ? 1 : 0, low: clock() ? 1 : 0 }); glow?.render(dt, { ...s.glowState(), on: s.settings.glowOn, motion: s.clock.playing ? s.settings.glowMotion : 'still' });
+  art.render(dt, { ...s.artState(), dim: on && s.sung() && !s.beside() ? 0.62 : 1, side: on && s.beside() ? 1 : 0, low: clock() ? 1 : 0 }); glow?.render(dt, { ...s.glowState(), on: s.settings.glowOn, motion: s.settings.glowMotion });
   $('words').style.opacity = on ? 1 : 0; if (on) { stage.render(s.position() + s.settings.syncOffset, dt); } box.tick();
 })(last);

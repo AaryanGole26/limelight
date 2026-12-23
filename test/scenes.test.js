@@ -10,3 +10,7 @@ test('every scene has a name, a picture and can be saved', () => {
 test('an unknown scene falls back, and projecting is never on by default', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-')), file = path.join(dir, 'settings.json'); fs.writeFileSync(file, JSON.stringify({ coverLook: 'hologram', castAuto: 'yes' })); const s = new Settings(dir); assert.equal(s.data.coverLook, 'original'); assert.equal(s.data.castAuto, false);
 });
+test('every light style has a name, a card and can be saved', () => {
+  const styles = src('core/settings.js').match(/glowMotion: \[([^\]]+)\]/)[1].match(/\w+/g), hud = src('ui/shared/hud.js').match(/MOVE_NAMES = \{([^}]+)\}/)[1], cards = src('ui/panel/panel.js').match(/const MOVES = \{(.+)\};/)[1], made = src('ui/shared/glow.js'); assert.equal(styles.length, 13);
+  for (const id of styles) { assert.match(hud, new RegExp(`\\b${id}:`), id); assert.match(cards, new RegExp(`\\b${id}: \\[`), id); if (!['still', 'drift', 'beat', 'rush'].includes(id)) assert.match(made, new RegExp(`^  ${id}: \``, 'm'), id); }
+});

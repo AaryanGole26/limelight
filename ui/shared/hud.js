@@ -1,7 +1,7 @@
 // The song, its buttons and the quick switches, shared by the player, the floating player, the desktop and the screensaver.
 import { button, transport, seekbar, mmss } from './icons-ui.js';
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-export const LOOK_NAMES = { original: 'Original', halftone: 'Halftone', letters: 'Letters', mosaic: 'Mosaic', lamps: 'Lamps', stitches: 'Stitches', tv: 'Television', deck: 'Turntable', dj: 'DJ desk', tape: 'Cassette', halo: 'Halo', bars: 'Bars', pulse: 'Heartbeat', horizon: 'Horizon' }, MOVE_NAMES = { still: 'Still', drift: 'Drift', beat: 'Beat', rush: 'Rush' };
+export const LOOK_NAMES = { original: 'Original', halftone: 'Halftone', letters: 'Letters', mosaic: 'Mosaic', lamps: 'Lamps', stitches: 'Stitches', tv: 'Television', deck: 'Turntable', dj: 'DJ desk', tape: 'Cassette', halo: 'Halo', bars: 'Bars', pulse: 'Heartbeat', horizon: 'Horizon' }, MOVE_NAMES = { rush: 'Rush', beat: 'Beat', spectrum: 'Spectrum', chase: 'Chase', neon: 'Neon', stage: 'Stage', fire: 'Fire', aurora: 'Aurora', sparkle: 'Sparkle', runway: 'Runway', breathe: 'Breathe', drift: 'Drift', still: 'Still' };
 export const PLACES = [['desktop', 'desk', 'On the desktop'], ['saver', 'saver', 'As the screensaver'], ['top', 'top', 'Over apps']];
 /** Buttons that choose where Limelight shows. Any mix is allowed. */
 export function placeButtons(s, say = () => {}, dock = false) {

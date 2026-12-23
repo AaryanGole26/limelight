@@ -25,7 +25,7 @@ const DEFAULTS = {
   glowA: '#d8ff5e',
   glowB: '#5ec8ff',
   glowShare: 0.6,            // how much of a two-colour glow the first colour takes
-  glowMotion: 'beat',       // still | drift | beat | rush
+  glowMotion: 'beat',       // still | drift | beat | rush | spectrum | chase | breathe | neon | aurora | fire | stage | sparkle | runway
   thickness: 0.35,
   spread: 0.5,
   brightness: 0.85,
@@ -60,7 +60,7 @@ const DEFAULTS = {
 const ENUMS = {
   position: ['top', 'middle', 'bottom'],
   glowColor: ['album', 'two', 'custom'],
-  glowMotion: ['still', 'drift', 'beat', 'rush'],
+  glowMotion: ['still', 'drift', 'beat', 'rush', 'spectrum', 'chase', 'breathe', 'neon', 'aurora', 'fire', 'stage', 'sparkle', 'runway'],
   coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon'],
   fps: [30, 60],
   iconLook: ['simple', 'emoji'],

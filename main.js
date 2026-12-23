@@ -227,7 +227,7 @@ function openListener() {
 /** The sound listener only runs while something needs the beat. */
 function updateListening() {
   if (!listener || listener.isDestroyed()) return;
-  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && (settings.data.glowMotion === 'beat' || settings.data.lyricsOn || settings.data.artOn || !!player || !!projector);
+  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && ((settings.data.glowOn && !['still', 'drift', 'rush', 'breathe'].includes(settings.data.glowMotion)) || settings.data.lyricsOn || settings.data.artOn || !!player || !!projector);
   const mode = song.source === 'demo' ? 'pretend' : 'pc';
   listener.webContents.executeJavaScript(`window.listen && window.listen(${want}, ${JSON.stringify(mode)})`, true).catch(() => {});
 }

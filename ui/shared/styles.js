@@ -302,13 +302,13 @@ class Alerts {
   }
 }
 class Payments {
-  // The song as a list of payments. A line costs ten rupees a word, and the total climbs as it is sung.
+  // The song as a list of payments. A line costs ten dollars a word, and the total climbs as it is sung.
   constructor(s) { this.s = s; this.box = el('div', 'pay', s.root); this.box.style.fontSize = '1.9em'; const h = el('div', 'top', this.box); el('span', '', h, 'Spent on this song'); this.sum = el('b', '', h); this.list = el('div', 'list', this.box); this.nodes = new Map(); }
   frame(t, i) {
     const a = Math.max(0, i - 3); for (const [k, n] of this.nodes) if (k < a || k > i) { n.r.remove(); this.nodes.delete(k); }
-    this.box.style.top = this.s.y < 0.4 ? '8%' : this.s.y > 0.6 ? '44%' : '26%'; this.box.style.opacity = this.s.quiet(t, i); let sum = 0; for (let k = 0; k <= i; k++) for (const w of this.s.lines[k].words) if (t >= w.start) sum += 10; const st = '₹' + sum.toLocaleString('en-IN'); if (this.sum.textContent !== st) this.sum.textContent = st; const p = out3((t - this.s.lines[i].start + LEAD) / 0.4);
+    this.box.style.top = this.s.y < 0.4 ? '8%' : this.s.y > 0.6 ? '44%' : '26%'; this.box.style.opacity = this.s.quiet(t, i); let sum = 0; for (let k = 0; k <= i; k++) for (const w of this.s.lines[k].words) if (t >= w.start) sum += 10; const st = '$' + sum.toLocaleString('en-US'); if (this.sum.textContent !== st) this.sum.textContent = st; const p = out3((t - this.s.lines[i].start + LEAD) / 0.4);
     for (let k = a; k <= i; k++) { const line = this.s.lines[k]; let n = this.nodes.get(k); if (!n) { const r = el('div', 'row', this.list), o = el('div', 'dot', r, chars(line.text.replace(/[^\p{L}\p{N}]/gu, '') || '?')[0].toUpperCase()); o.style.filter = `hue-rotate(${(k * 47) % 120 - 60}deg)`; const x = el('div', 'tx', r), ws = line.words.map((w) => { const e = el('span', '', x, w.text + (w.glue ? '' : ' ')); const ic = this.s.icon(w); if (ic) { el('span', 'ic', e, ic); e.append(' '); } return { e, w }; }); const v = el('b', '', r); n = { r, ws, v }; this.nodes.set(k, n); }
-      const pos = i - k - (1 - p); n.r.style.transform = `translateY(${pos * 3.5}em)`; n.r.style.opacity = k === i ? p : 1 - Math.max(0, pos) * 0.27; n.v.textContent = '−₹' + line.words.filter((w) => t >= w.start).length * 10; for (const { e, w } of n.ws) e.style.opacity = t > w.start - 0.05 ? 1 : 0.38; }
+      const pos = i - k - (1 - p); n.r.style.transform = `translateY(${pos * 3.5}em)`; n.r.style.opacity = k === i ? p : 1 - Math.max(0, pos) * 0.27; n.v.textContent = '−$' + line.words.filter((w) => t >= w.start).length * 10; for (const { e, w } of n.ws) e.style.opacity = t > w.start - 0.05 ? 1 : 0.38; }
   }
 }
 class Route {
@@ -369,23 +369,24 @@ class Dust {
     const t = new Float32Array(this.w * 2); const m = pts.length / 2; for (let i = 0; i < this.w; i++) { const q = m ? Math.floor(((i + rand(i + 9)) / this.w) * m) : 0; t[i * 2] = m ? pts[q * 2] + (rand(i + 3) - 0.5) * st * 0.6 : w / 2; t[i * 2 + 1] = m ? pts[q * 2 + 1] + (rand(i + 7) - 0.5) * st * 0.6 : h / 2; }
     if (this.shape.size > 6) this.shape.delete(this.shape.keys().next().value); this.shape.set(text, t); return t;
   }
-  frame(t, i) {
+  frame(t, i, early) {
     const { w, h, unit: u } = this.s, dpr = Math.min(1.5, devicePixelRatio || 1); if (this.c.width !== Math.round(w * dpr)) { this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); for (let q = 0; q < this.n; q++) if (this.p[q * 4] < 2) { this.p[q * 4] *= w; this.p[q * 4 + 1] = this.s.y * h + (this.p[q * 4 + 1] - 0.5) * h; } }
     let ph = null; for (const q of this.phrases(i)) if (t >= q.start - 0.3) ph = q; if (!ph) ph = this.phrases(i)[0];
-    const tg = this.target(ph.text), dt = clamp(this.s.dt, 0.001, 0.05), P = this.p, ptr = this.s.pointer, R = 9 * u, k = 1 - Math.exp(-dt * 9), vis = this.s.quiet(t, i), cy = clamp(this.s.y * h, 25 * u, h - 25 * u);
+    const tg = this.target(ph.text), dt = clamp(this.s.dt, 0.001, 0.05), P = this.p, ptr = this.s.pointer, R = 9 * u, k = 1 - Math.exp(-dt * 9), vis = early ? 0 : this.s.quiet(t, i), cy = clamp(this.s.y * h, 25 * u, h - 25 * u);
     for (let q = 0; q < this.n; q++) {
       const o = q * 4; let tx, ty;
       if (q >= this.w) { const z = this.place(q - this.w, t); tx = w / 2 + z[0] * u; ty = cy + z[1] * u; } else { tx = tg[q * 2] + Math.sin(t * 1.3 + q) * u * 0.05; ty = tg[q * 2 + 1] + Math.cos(t * 1.1 + q * 1.7) * u * 0.05; }
       if (ptr) { const dx = tx - ptr.x, dy = ty - ptr.y, dd = Math.hypot(dx, dy); if (dd < R) { const f = (R - dd) / (dd || 1); tx += dx * f; ty += dy * f; } }
       const e = Math.min(1, k * (q >= this.w ? 1.9 : 0.55 + rand(q) * 0.9)); P[o] += (tx - P[o]) * e; P[o + 1] += (ty - P[o + 1]) * e; this.pos[q * 2] = P[o]; this.pos[q * 2 + 1] = P[o + 1];
     }
-    const gl = this.gl; if (!gl || gl.isContextLost()) return;
+    const gl = this.gl; if (!gl) return; if (gl.isContextLost()) { if (!this.lost) { this.lost = true; setTimeout(() => { if (this.s.style === this) this.s.reset(); }, 400); } return; }   // Windows took the graphics memory back: start this style again
     const css = getComputedStyle(this.s.root), tint = (v) => rgb(css.getPropertyValue(v).trim()), g = Math.max(1.6, u * 0.3 * dpr) * (1 + 0.25 * this.s.beat);
     gl.viewport(0, 0, this.c.width, this.c.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vb); gl.bufferData(gl.ARRAY_BUFFER, this.pos, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(this.ap); gl.vertexAttribPointer(this.ap, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform2f(this.u('res'), w, h); gl.uniform1f(this.u('vis'), vis); gl.uniform3fv(this.u('c0'), tint('--text')); gl.uniform3fv(this.u('c1'), tint('--accent'));
+    gl.uniform2f(this.u('res'), w, h); gl.uniform1f(this.u('vis'), 0.72 + 0.28 * vis); gl.uniform3fv(this.u('c0'), tint('--text')); gl.uniform3fv(this.u('c1'), tint('--accent'));
     // The picture first, then a soft shadow, then the words on top.
-    gl.uniform1f(this.u('shade'), 0); gl.uniform1f(this.u('size'), g * 0.9); if (this.n > this.w) gl.drawArrays(gl.POINTS, this.w, this.n - this.w);
+    gl.uniform1f(this.u('shade'), 0); gl.uniform1f(this.u('size'), g * 0.9); if (this.n > this.w) gl.drawArrays(gl.POINTS, this.w, this.n - this.w);   // the picture stays during breaks
+    if (vis < 0.003) return; gl.uniform1f(this.u('vis'), vis);
     gl.uniform1f(this.u('shade'), Math.max(0.001, this.s.shade * 0.2)); gl.uniform1f(this.u('size'), g * 4.5); gl.drawArrays(gl.POINTS, 0, this.w);
     gl.uniform1f(this.u('shade'), 0); gl.uniform1f(this.u('size'), g * 1.25); gl.drawArrays(gl.POINTS, 0, this.w);
   }
@@ -434,7 +435,7 @@ export const STYLES = {
   vinyl: { cat: 'grain', name: 'Vinyl', about: 'A turning record made of grains, with the words in front. It parts around your pointer.', make: Vinyl },
   rose: { cat: 'grain', name: 'Rose', about: 'A rose made of grains, turning on its stem behind the words. It parts around your pointer.', make: Rose },
   alerts: { cat: 'phone', name: 'Alerts', about: 'Each line arrives as a notification, with the cover beside it.', make: Alerts },
-  payments: { cat: 'phone', name: 'Payments', about: 'The song as a list of payments, ten rupees a word.', make: Payments },
+  payments: { cat: 'phone', name: 'Payments', about: 'The song as a list of payments, ten dollars a word.', make: Payments },
   route: { cat: 'phone', name: 'Route', about: 'A walk through a made-up town. When the song names a real place, its real map appears.', make: Route },
 };
 export const CATEGORIES = { type: 'Moving type', scene: 'Scenes', phone: 'Phone', grain: 'Grains' };
@@ -461,16 +462,15 @@ export class LyricStage {
   /** 1 while a line is active, easing to 0 in long gaps between lines. */
   quiet(t, i) { const l = this.lines[i]; return l ? 1 - inOut((t - l.out - 0.4) / 0.6) : 0; }
   get wantsPointer() { return !!this.style?.wantsPointer; }
-  /** A short message for when there are no lyrics to show. */
-  say(text) { if (text !== this.text) { this.text = text; this.note.textContent = text; } }
-  /** Three dots that fill up during intros and long breaks, so a quiet spell doesn't look broken. */
+  /** Intros and long breaks: three dots fill up above the line that comes next, so a quiet spell doesn't look broken. */
   wait(t, i) {
-    const L = this.lines, next = L[i + 1], from = i < 0 ? 0 : L[i].out + 0.9, to = next ? next.start - LEAD - 0.25 : 0, on = next && to - from > 2 && t > from && t < to; this.dots.style.opacity = on ? clamp((t - from) / 0.5) * clamp((to - t) / 0.3) : 0; if (!on) return;
+    const L = this.lines, next = L[i + 1], from = i < 0 ? 0 : L[i].out + 0.9, to = next ? next.start - LEAD - 0.25 : 0, on = next && to - from > 2 && t > from && t < to, a = on ? clamp((t - from) / 0.5) * clamp((to - t) / 0.3) : 0; this.dots.style.opacity = a; this.note.style.opacity = a * 0.62; if (!on) return;
+    if (this.text !== next.text) { this.text = next.text; this.note.textContent = next.text; }
     const p = (t - from) / (to - from); [...this.dots.children].forEach((d, k) => { const q = clamp(p * 3 - k); d.style.opacity = 0.28 + 0.72 * q; d.style.transform = `scale(${0.8 + 0.3 * q + 0.09 * Math.sin(t * 2.6 - k * 0.7)})`; });
   }
   render(t, dt = 0.016) {
     if (!this.root) return false; this.dt = dt; this.beat *= Math.exp(-dt * 7);
     const L = this.lines; let lo = 0, hi = L.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].start - LEAD <= t) { i = m; lo = m + 1; } else hi = m - 1; }
-    this.wait(t, i); const show = i >= 0 && t < L[i].out + 1.2; this.root.style.visibility = show ? 'visible' : 'hidden'; if (show) this.style.frame(t, i); return show;
+    this.wait(t, i); const show = (i >= 0 && t < L[i].out + 1.2) || (!!this.style.scene && L.length > 0); this.root.style.visibility = show ? 'visible' : 'hidden'; if (show) this.style.frame(t, Math.max(0, i), i < 0); return show;
   }
 }

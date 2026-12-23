@@ -42,7 +42,7 @@ function draw(now) {
   if (now - last < step - 2) { requestAnimationFrame(draw); return; }
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const on = s.song.source !== 'none', playing = s.clock.playing;
-  glow?.render(dt, { ...s.glowState(), on: (on || place.saver) && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
+  glow?.render(dt, { ...s.glowState(), on: (on || place.saver) && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: o.glowMotion });
   if (place.saver && box && root.classList.contains('stir')) box.tick(); if (place.saver && o.artOn && s.song.cover) art?.render(dt, { ...s.artState(), side: s.beside() && o.lyricsOn ? 1 : 0, low: o.clock ? 1 : 0 });
   document.getElementById('words').style.opacity = on && o.lyricsOn ? 1 : 0;   // not visibility: the words set their own
   if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
