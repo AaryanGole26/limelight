@@ -1,8 +1,8 @@
-// The 3D scenes: a television, a turntable, a cassette, and two that are drawn by the music itself.
+// The 3D scenes: a television, a turntable, a cassette, and three that are drawn by the music itself.
 // Every model is built here from simple shapes; no model files are used.
 import * as T from '../vendor/three.js';
 const TAU = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-export const SCENE_IDS = ['tv', 'deck', 'tape', 'halo', 'horizon'];
+export const SCENE_IDS = ['tv', 'deck', 'tape', 'halo', 'pulse', 'horizon'];
 const FADE = 0.45, BANDS = 32;
 
 const std = (color, o = {}) => new T.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...o });
@@ -101,13 +101,46 @@ function horizon(k) {
   } };
 }
 
-const MAKE = { tv: television, deck: turntable, tape: cassette, halo, horizon };
+/* ---------- heartbeat: the cover on a heart, and the line a heart monitor would draw ---------- */
+const bump = (t, at, wide) => Math.exp(-(((t - at) / wide) ** 2));
+/** One beat on the monitor: a dip, the tall spike, a deeper dip, then a soft swell. */
+const trace = (t) => (t < 0 || t > 0.5 ? 0 : -0.13 * bump(t, 0.028, 0.012) + bump(t, 0.06, 0.015) - 0.36 * bump(t, 0.093, 0.015) + 0.2 * bump(t, 0.27, 0.05));
+const HEART = (a, r = 1) => { const x = 1.9 * Math.sin(a) ** 3, y = (1.9 / 16) * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a) + 2.5); return [x * r, (y + 0.1) * r - 0.1]; };
+function heartbeat(k) {
+  // The heart: rings from the middle to the rim, inflated like a cushion.
+  const g = new T.Group(), rings = 36, seg = 200, pos = [], uv = [], idx = []; for (const face of [1, -1]) for (let i = 0; i <= rings; i++) { const f = (i / rings) * Math.PI / 2; for (let j = 0; j < seg; j++) { const [x, y] = HEART((j / seg) * TAU, Math.sin(f)); pos.push(x, y, face * 0.78 * Math.cos(f) ** 0.9); uv.push(x / 3.86 + 0.5, (y + 0.17) / 3.86 + 0.5); } }
+  for (const f of [0, 1]) for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) { const o = f * (rings + 1) * seg, a = o + i * seg + j, b = o + i * seg + ((j + 1) % seg), c = a + seg, d = b + seg; f ? idx.push(a, c, b, b, c, d) : idx.push(a, b, c, b, d, c); }
+  const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(new Float32Array(pos), 3)); geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(uv), 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const skin = new T.MeshPhysicalMaterial({ map: k.cover, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.12, emissive: '#ffffff', emissiveMap: k.cover, emissiveIntensity: 0.3 }), heart = new T.Mesh(geo, skin), hold = new T.Group(); hold.add(heart); g.add(hold);
+  // Outlines that leave the heart on each beat.
+  const rim = new T.BufferGeometry(), rp = [], ri = []; for (let j = 0; j < seg; j++) { const a = (j / seg) * TAU, e = (j + 1) % seg; rp.push(...HEART(a, 0.985), 0, ...HEART(a, 1.0), 0); ri.push(j * 2, j * 2 + 1, e * 2, e * 2, j * 2 + 1, e * 2 + 1); } rim.setAttribute('position', new T.BufferAttribute(new Float32Array(rp), 3)); rim.setIndex(ri);
+  const waves = [0, 1, 2].map(() => { const m = new T.Mesh(rim, new T.MeshBasicMaterial({ transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, toneMapped: false })); m.position.z = -0.7; m.age = 9; m.force = 0; g.add(m); return m; });
+  // The line. Every beat starts at the heart and travels out to both sides.
+  const N = 256, step = 0.03, speed = 4.6, data = new Float32Array(N), past = new T.DataTexture(data, N, 1, T.RedFormat, T.FloatType); past.needsUpdate = true;
+  const line = new T.Mesh(new T.PlaneGeometry(18, 5.2), new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { past: { value: past }, a: { value: k.colors[0] }, b: { value: k.colors[1] }, side: k.side, pulse: k.pulse, slip: { value: 0 } }, vertexShader: 'varying vec2 p; void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+    fragmentShader: `varying vec2 p; uniform sampler2D past; uniform vec3 a, b; uniform float side, pulse, slip; ${SRGB} float at(int i){ return i<0?0.:texelFetch(past,ivec2(min(i,${N - 1}),0),0).r; }
+      void main(){ float x=max(abs(p.x)-.95,0.)/${step}-slip; int m=int(floor(x)); float d=9.; vec2 q=vec2(x*${step},p.y), u=vec2(float(m-13)*${step},at(m-13)); for(int i=-12;i<=13;i++){ vec2 v=vec2(float(m+i)*${step},at(m+i)), e=v-u, w=q-u; d=min(d,length(w-e*clamp(dot(w,e)/dot(e,e),0.,1.))); u=v; }
+        float far=abs(p.x)/7.6, keep=(1.-smoothstep(.35,1.,far))*(1.-side*smoothstep(1.9,3.1,p.x)); vec3 c=mix(a,b,smoothstep(.15,.8,far)); float core=1.-smoothstep(.016,.04,d), haze=max(exp(-d*11.)-.022,0.); vec3 o=(mix(c,vec3(1.),.45)*core*1.1+c*haze*(.5+.35*pulse))*keep;
+        vec2 l=abs(fract(p/.52)-.5)*.52, w2=fwidth(p); float grid=max(1.-smoothstep(0.,w2.x*1.4,.26-l.x),1.-smoothstep(0.,w2.y*1.4,.26-l.y)); o+=c*grid*.02*keep*smoothstep(2.6,.6,abs(p.y)); gl_FragColor=vec4(show(o),1.); }` })); line.position.set(0, -0.1, -0.85); line.renderOrder = -1; g.add(line);
+  const glow = new T.PointLight('#fff', 0, 14, 1.3); glow.position.set(0, 0.4, 3.4); g.add(glow);
+  let t = 0, was = 0, since = 9, force = 0, before = 9, faint = 0, owed = 0; const shape = (z) => trace(z) * force + trace(z + before) * faint;
+  return { group: g, floor: null, view: { at: [0, 0, 0], from: [0, 0.35, 11.2], sway: 0.2, beside: 1.34 }, update(dt, s) {
+    t += dt; since += dt; const p = k.pulse.value, hit = p > was + 0.06 ? p : 0; was = p;
+    // Quiet passages, or no sound to listen to: keep a calm pulse going.
+    const go = since > 0.3 && hit ? 0.55 + 0.6 * Math.min(1, hit) : s.playing && since > 1.15 ? 0.5 : 0; if (go) { before = since; faint = force; since = 0; force = go; waves.push(waves.shift()); waves[2].age = 0; waves[2].force = go; }
+    owed += (dt * speed) / step; const n = Math.min(N, Math.floor(owed)); owed -= Math.floor(owed); if (n && s.playing) { data.copyWithin(n, 0, N - n); for (let i = 0; i < n; i++) { const z = since - ((i + owed) * step) / speed, buzz = s.bands[4] * 0.045 * Math.sin((t - (i * step) / speed) * 61) + s.bands[16] * 0.05 * Math.sin((t - (i * step) / speed) * 97 + 1.3); data[i] = (z >= 0 ? shape(z) : trace(before + z) * faint) * 2.05 + buzz; } past.needsUpdate = true; } line.material.uniforms.slip.value = s.playing ? owed : 0;
+    const beat = (0.12 * bump(since, 0.075, 0.055) + 0.055 * bump(since, 0.25, 0.06)) * force; hold.scale.set(1 + beat, 1 + beat * 0.86, 1 + beat * 1.5); hold.rotation.set(Math.sin(t * 0.43) * 0.07, Math.sin(t * 0.36) * 0.3, Math.sin(t * 0.29) * 0.03);
+    for (const w of waves) { w.age += dt; const q = clamp(w.age / 0.95), e = 1 + 0.75 * (1 - (1 - q) ** 2.2); w.scale.set(e, e, 1); w.material.opacity = (1 - q) ** 1.6 * 0.5 * w.force; w.material.color.copy(k.colors[0]).lerp(k.colors[1], q * 0.8); } glow.color.copy(k.colors[0]); glow.intensity = 5 + 90 * beat; skin.emissiveIntensity = 0.28 + beat * 1.6;
+  } };
+}
+
+const MAKE = { tv: television, deck: turntable, tape: cassette, halo, pulse: heartbeat, horizon };
 /** Draws one scene at a time on its own canvas. */
 export class SceneArt {
   constructor(canvas, scale = 1) {
     this.canvas = canvas; this.scale = scale; const r = (this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' })); r.toneMapping = T.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; this.scene = new T.Scene(); this.camera = new T.PerspectiveCamera(32, 1, 0.1, 80); const pm = new T.PMREMGenerator(r); this.scene.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; this.scene.environmentIntensity = 0.42; pm.dispose();
     this.pic = canvasTexture(1024, 1024, (x) => { x.fillStyle = '#15131c'; x.fillRect(0, 0, 1024, 1024); }); this.pic.generateMipmaps = true; this.pic.minFilter = T.LinearMipmapLinearFilter; this.ticker = canvasTexture(2048, 96, () => {});
-    this.k = { cover: this.pic, ticker: this.ticker, wide: { value: 1 }, run: { value: 0 }, time: { value: 0 }, pulse: { value: 0 }, bands: new Float32Array(BANDS), colors: ['#8fd6ff', '#d8ff5e', '#ffb27a'].map((c) => new T.Color(c)) }; this.goal = this.k.colors.map((c) => c.clone()); this.made = {}; this.rough = new Float32Array(BANDS); this.side = 0; this.low = 0; this.url = null; this.said = '';
+    this.k = { cover: this.pic, ticker: this.ticker, wide: { value: 1 }, run: { value: 0 }, time: { value: 0 }, pulse: { value: 0 }, side: { value: 0 }, bands: new Float32Array(BANDS), colors: ['#8fd6ff', '#d8ff5e', '#ffb27a'].map((c) => new T.Color(c)) }; this.goal = this.k.colors.map((c) => c.clone()); this.made = {}; this.rough = new Float32Array(BANDS); this.side = 0; this.low = 0; this.url = null; this.said = '';
     // The room: a soft wall of colour, and a floor that only catches shadows.
     this.wall = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { a: { value: this.k.colors[0] }, b: { value: this.k.colors[1] }, mid: { value: new T.Vector2(0, 0) }, aspect: { value: 1.7 }, dim: { value: 1 }, pulse: this.k.pulse }, vertexShader: 'varying vec2 u; void main(){ u=position.xy; gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: `varying vec2 u; uniform vec3 a, b; uniform vec2 mid; uniform float aspect, dim, pulse; ${SRGB} float hash(vec2 p){ p=fract(p*vec2(233.34,851.73)); p+=dot(p,p+23.45); return fract(p.x*p.y); } void main(){ vec2 q=(u-mid)*vec2(aspect,1.); float r=length(q*vec2(.62,1.)-vec2(0.,.12)); vec3 t=mix(a,vec3(dot(a,vec3(.33))),.35), v=mix(b,vec3(dot(b,vec3(.33))),.4); vec3 c=t*(.20+.05*pulse)*exp(-r*r*1.5)+v*.035*(1.-u.y)*.5+t*.018; c*=1.-.35*smoothstep(-.35,-1.,u.y); gl_FragColor=vec4(show(c*dim)+(hash(gl_FragCoord.xy)-.5)/200.,1.); }` })); this.wall.frustumCulled = false; this.wall.renderOrder = -10; this.scene.add(this.wall);
     this.floor = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity: 0.5 })); this.floor.rotation.x = -Math.PI / 2; this.floor.receiveShadow = true; this.scene.add(this.floor); const key = (this.key = new T.DirectionalLight('#fff3e2', 2.5)); key.position.set(-4.5, 8, 7); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.radius = 5; key.shadow.bias = -0.0006; key.shadow.normalBias = 0.03; Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 26 }); this.rim = new T.DirectionalLight('#ffffff', 1.6); this.rim.position.set(6, 4, -5); this.scene.add(key, this.rim, new T.HemisphereLight('#ffffff', '#20202a', 0.35));
@@ -127,7 +160,7 @@ export class SceneArt {
     this.say(title, artist, colors); this.use(look); const k = this.k, m = this.made[look], e = (r) => 1 - Math.exp(-dt * r); k.time.value += dt; k.pulse.value *= Math.exp(-dt * 5); k.run.value = (k.run.value + dt * 0.055) % 100; this.goal.forEach((g, i) => k.colors[i].lerp(g, e(2.4)));
     for (let i = 0; i < BANDS; i++) { const v = playing ? bands?.[i] ?? 0 : 0; k.bands[i] += (v - k.bands[i]) * e(v > k.bands[i] ? 26 : 7); }
     if (this.swap) { const s = this.swap; s.t = Math.min(1, s.t + dt / FADE); this.pic.redraw((x) => { x.imageSmoothingQuality = 'high'; x.drawImage(s.old, 0, 0); x.globalAlpha = s.t * s.t * (3 - 2 * s.t); const q = Math.min(s.im.naturalWidth, s.im.naturalHeight); x.drawImage(s.im, (s.im.naturalWidth - q) / 2, (s.im.naturalHeight - q) / 2, q, q, 0, 0, 1024, 1024); x.globalAlpha = 1; }); if (s.t >= 1) this.swap = null; }
-    m.update(dt, { playing, awake, level, progress: clamp(progress), bands: k.bands }); this.side += (side - this.side) * e(4); this.low += (low - this.low) * e(4);
+    m.update(dt, { playing, awake, level, progress: clamp(progress), bands: k.bands }); this.side += (side - this.side) * e(4); k.side.value = this.side; this.low += (low - this.low) * e(4);
     const v = m.view, t = k.time.value, sway = v.sway * clamp(amount, 0, 2.3) * 0.75, aspect = w / h, far = (1 + 0.13 * this.low) * Math.max(1, 1.55 / aspect) * mix(1, v.beside || 1, this.side); const a = Math.sin(t * 0.23) * sway + Math.sin(t * 0.071) * sway * 0.5, up = Math.sin(t * 0.17) * sway * 0.35, d = [v.from[0] - v.at[0], v.from[1] - v.at[1], v.from[2] - v.at[2]], near = 1 - k.pulse.value * 0.006;
     this.camera.position.set(v.at[0] + (d[0] * Math.cos(a) + d[2] * Math.sin(a)) * far * near, v.at[1] + (d[1] + up * 3) * far * near, v.at[2] + (d[2] * Math.cos(a) - d[0] * Math.sin(a)) * far * near); this.camera.lookAt(...v.at); this.camera.aspect = aspect; const ox = this.side * 0.235, oy = -this.low * 0.045; this.camera.setViewOffset(w, h, ox * w, oy * h, w, h); this.camera.updateProjectionMatrix();
     const wu = this.wall.material.uniforms; wu.mid.value.set(-ox * 2, oy * 2 * -1); wu.aspect.value = aspect; wu.dim.value = dim; this.rim.color.copy(k.colors[1]).lerp(new T.Color('#fff'), 0.35); this.r.toneMappingExposure = 1.05 * dim; this.r.render(this.scene, this.camera); return true;

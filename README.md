@@ -14,7 +14,7 @@ Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (
 - **Desktop** has its own play and skip buttons above the taskbar. **Over apps** adds a floating player that you can drag and resize; double-click it for full screen.
 - The screensaver closes at the first mouse movement or key.
 - The moving cover sits behind your desktop icons while a song is open. Turn it off under **Cover**, or from the tray.
-- **Cover** has eleven looks. Six are flat (original, halftone, letters, mosaic, lamps, stitches). Five are 3D scenes: a **Television** that plays the cover on its tube, a **Turntable**, a **Cassette**, a **Halo** of sound bars round the cover, and **Horizon**, a landscape drawn from the music. If the graphics card can't draw 3D, the flat cover is shown instead.
+- **Cover** has twelve looks. Six are flat (original, halftone, letters, mosaic, lamps, stitches). Six are 3D scenes: a **Television** that plays the cover on its tube, a **Turntable**, a **Cassette**, a **Halo** of sound bars round the cover, a **Heartbeat** that spikes on every beat, and **Horizon**, a landscape drawn from the music. If the graphics card can't draw 3D, the flat cover is shown instead.
 - **Settings → Project to another screen** sends the full-screen player to a TV, projector or second monitor (see below).
 - Click the small cover (bottom left) for the full-screen player. Esc closes it; the arrow keys jump 15 seconds.
 - Closing the window leaves Limelight in the tray. Right-click the tray icon to quit.

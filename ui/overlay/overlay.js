@@ -45,7 +45,7 @@ function draw(now) {
   glow?.render(dt, { ...s.glowState(), on: (on || place.saver) && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
   if (place.saver && box && root.classList.contains('stir')) box.tick(); if (place.saver && o.artOn && s.song.cover) art?.render(dt, { ...s.artState(), side: s.beside() && o.lyricsOn ? 1 : 0, low: o.clock ? 1 : 0 });
   document.getElementById('words').style.opacity = on && o.lyricsOn ? 1 : 0;   // not visibility: the words set their own
-  if (on && o.lyricsOn) stage.say(place.saver ? s.lyricNote() : ''); if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
+  if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
   idle = playing && on && (o.glowOn || o.lyricsOn) ? 0 : idle + dt;
   if (idle > 3 && !place.saver) { running = false; return; }                     // nothing is moving: stop drawing until something changes
   requestAnimationFrame(draw);

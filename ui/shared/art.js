@@ -1,8 +1,6 @@
 // The moving artwork: the flat looks from motion.js, and the 3D scenes, which are only loaded once one is chosen.
 import { MotionArt } from './motion.js';
-const DEEP = new Set(['tv', 'deck', 'tape', 'halo', 'horizon']);
-/** Scenes with an object in the middle. Lyrics go beside those instead of on top. */
-export const BESIDE = new Set(['tv', 'deck', 'tape', 'halo']);
+export const DEEP = new Set(['tv', 'deck', 'tape', 'halo', 'pulse', 'horizon']);
 export class Art {
   constructor(canvas, scale = 1) { this.canvas = canvas; this.scale = scale; this.flat = new MotionArt(canvas, scale); this.deep = null; this.shown = 0; }
   async load() {

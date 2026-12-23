@@ -49,7 +49,7 @@ const DEFAULTS = {
   videos: false,
 
   players: ['spotify', 'apple', 'youtube', 'browser'],
-  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches | tv | deck | tape | halo | horizon
+  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches | tv | deck | tape | halo | pulse | horizon
   displaysOff: [],
   fps: 60,
   keepAwake: false,
@@ -61,7 +61,7 @@ const ENUMS = {
   position: ['top', 'middle', 'bottom'],
   glowColor: ['album', 'two', 'custom'],
   glowMotion: ['still', 'drift', 'beat', 'rush'],
-  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'tv', 'deck', 'tape', 'halo', 'horizon'],
+  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'tv', 'deck', 'tape', 'halo', 'pulse', 'horizon'],
   fps: [30, 60],
   iconLook: ['simple', 'emoji'],
 };
