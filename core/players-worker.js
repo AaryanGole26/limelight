@@ -16,7 +16,7 @@ function look() {
   const thumb = m.thumbnail && m.thumbnail.length ? m.thumbnail : null;
   const mark = key + '\u0001' + (thumb ? thumb.length : 0);     // the cover often arrives after the title
   const msg = {
-    type: 'state', key, ...t, player: hit.kind, name: hit.name, raw: m.title || '', appId: s.sourceAppId, alone: all.length === 1,
+    type: 'state', key, ...t, player: hit.kind, name: hit.name, raw: m.title || '', appId: s.sourceAppId,
     duration: s.timeline?.duration || 0, position: s.timeline?.position ?? NaN,
     updatedAt: s.lastUpdatedTime, playing: s.playback?.playbackStatus === 4,
   };

@@ -18,6 +18,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     if (-not $player) { throw 'the player is not open' }
     $done = switch ($part[0]) {
       'toggle' { Wait-For ($player.TryTogglePlayPauseAsync()) ([bool]) }
+      'play' { Wait-For ($player.TryPlayAsync()) ([bool]) }
+      'pause' { Wait-For ($player.TryPauseAsync()) ([bool]) }
       'next' { Wait-For ($player.TrySkipNextAsync()) ([bool]) }
       'previous' { Wait-For ($player.TrySkipPreviousAsync()) ([bool]) }
       'seek' { Wait-For ($player.TryChangePlaybackPositionAsync([long]$part[1])) ([bool]) }

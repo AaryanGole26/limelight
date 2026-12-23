@@ -100,7 +100,7 @@ function showDock(found) {
     dock = new BrowserWindow({ ...box, transparent: true, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false, thickFrame: false, title: 'Limelight buttons', webPreferences });
     dock.removeMenu(); lock(dock); dock.loadURL(page('dock')); dock.hwnd = handle(dock); dock.level = ''; const w = dock; w.once('ready-to-show', () => { w.ready = true; showOverlays(); }); return;
   }
-  if (!dock.ready) return; const b = dock.getBounds(); if (b.x !== box.x || b.y !== box.y) dock.setBounds(box);
+  if (!dock.ready) return; const at = JSON.stringify(box); if (dock.at !== at) { dock.at = at; dock.setBounds(box); }   // compared with what was asked for: scaled screens report rounded numbers
   if (!dock.isVisible()) { dock.showInactive(); dock.level = ''; }
   if (dock.level === 'bottom' && found.high.includes(dock.hwnd)) dock.level = ''; level(dock, found.bare ? 'bare' : 'bottom'); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
 }
@@ -279,12 +279,13 @@ function fromPlayer(m) {
   if (!link.ok) { link = { ...link, ok: true, note: '' }; cast('link', link); }
   if (song.source === 'demo') return;
   if (m.type === 'gone') { if (song.source !== 'none') { Object.assign(song, { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none', app: '', appId: '', sharp: false, coverInfo: '' }); coverLookup?.abort(); clearTimeout(coverTimer); head.setPlaying(false); lookup?.abort(); lookup = null; clearTimeout(wordTimer); words = { status: 'idle', lines: [], wordLevel: false }; cast('words', words); castSong(); } return; }
-  song.alone = m.alone; let changed = false, fresh = m.key !== song.key || song.source === 'none';
+  if (song.source === 'none') remote.warm(); let changed = false, fresh = m.key !== song.key || song.source === 'none';
   if (fresh) { const first = song.source === 'none'; Object.assign(song, { key: m.key, title: m.title, artist: m.artist, album: m.album, duration: m.duration, source: m.player, app: m.name, appId: m.appId, loose: m.player === 'browser' || m.player === 'youtube', raw: m.raw, sharp: false, coverInfo: '' }); coverLookup?.abort(); if (!first) head.newTrack(); changed = true; const had = covers.kept(song); clearTimeout(coverTimer); if (had && useCover(had, 'kept')) ; else { if (m.coverSent && !m.cover) setCover(null); coverTimer = setTimeout(() => { if (song.key === m.key) sharpen(); }, 200); } }
   if (song.app !== m.name) { song.app = m.name; changed = true; }
   if (m.coverSent && m.cover) { setCover(m.cover); changed = true; }
   if (m.duration && Math.abs(m.duration - song.duration) > 0.5) { song.duration = m.duration; changed = true; if (!fresh) fresh = words.status !== 'ok'; }
-  if (head.setPlaying(m.playing)) { song.playing = m.playing; changed = true; } song.playing = m.playing;
+  song.really = m.playing; if (hope && (m.playing === hope.playing || fresh || Date.now() > hope.until)) hope = null; const playing = hope ? hope.playing : m.playing;
+  if (head.setPlaying(playing)) changed = true; song.playing = playing;
   const moved = head.sample(m.position, m.updatedAt);
   if (changed) castSong(); else if (moved) cast('clock', clock());
   // Title, artist and length can arrive one by one, so wait a moment before searching.
@@ -318,10 +319,22 @@ async function transport(name) {
     return;
   }
   if (song.source === 'demo') { if (name === 'toggle') { head.setPlaying(!head.playing); song.playing = head.playing; } else { head.newTrack(); } castSong(); return; }
-  // Media keys go to whichever player Windows prefers, so with several open the right one is asked by name.
-  if (WIN && song.appId && !song.alone) { if (!(await remote.send(`${name}\t0\t${song.appId}`))) cast('notice', `${song.app} didn’t respond`); return; }
-  try { require('./core/mediakeys').send(name); } catch (e) { log('media key', e.stack || e); }
+  if (song.source === 'none') return;
+  const key = song.key, want = name === 'toggle' ? !head.playing : null, app = song.app || 'The player';
+  if (want != null) { hope = { playing: want, until: Date.now() + 1800 }; head.setPlaying(want); song.playing = want; castSong(); }   // show it at once
+  if (!WIN) return;
+  // Ask the player itself. A media key is the second try, because Windows may hand it to another app.
+  const direct = !!song.appId && await remote.send(`${want == null ? name : want ? 'play' : 'pause'}\t0\t${song.appId}`); let tried = direct;
+  if (!direct) tried = mediaKey(name); log('button', name, direct ? 'direct' : tried ? 'media key' : 'failed');
+  if (!tried) { hope = null; cast('notice', `${app} didn’t respond`); return; }
+  setTimeout(() => {
+    if (want == null ? song.key !== key || head.current() < 4 : song.key !== key || song.really === want || head.playing !== want) return;
+    if (want != null && direct && mediaKey(name)) { log('button', name, 'no change, sent the media key too'); hope = { playing: want, until: Date.now() + 1500 }; return; }
+    log('button', name, 'no change'); cast('notice', `${app} didn’t respond`);
+  }, want == null ? 3500 : 1500);
 }
+let hope = null;     // what a press should lead to, until the player reports it
+function mediaKey(name) { try { return require('./core/mediakeys').send(name); } catch (e) { log('media key', e.stack || e); return false; } }
 /** Keeps the screen on, and in screensaver mode keeps Windows' own screensaver out of the way. */
 function awake() {
   const { places, saverOwn, saverAny, keepAwake } = settings.data, music = head.playing && song.source !== 'none', ours = places.includes('saver') && saverOwn;
