@@ -7,7 +7,7 @@ export class Art {
   constructor(canvas, scale = 1) { this.canvas = canvas; this.scale = scale; this.flat = new MotionArt(canvas, scale); this.deep = null; this.shown = 0; }
   async load() {
     if (this.loading) return; this.loading = true;
-    try { const { SceneArt } = await import('./scenes.js'), c = document.createElement('canvas'); c.className = 'scene3d'; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0'; if (getComputedStyle(this.canvas).position === 'fixed') c.style.position = 'fixed'; this.canvas.after(c); this.deep = new SceneArt(c, this.scale); this.deep.set(this.url); }
+    try { const [{ SceneArt }] = await Promise.all([import('./scenes.js'), ...["600 20px 'Fredoka LL'", "800 20px 'Bricolage'", "600 20px 'Fraunces LL'"].map((f) => document.fonts.load(f).catch(() => {}))]), c = document.createElement('canvas'); c.className = 'scene3d'; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:0'; if (getComputedStyle(this.canvas).position === 'fixed') c.style.position = 'fixed'; this.canvas.after(c); this.deep = new SceneArt(c, this.scale); this.deep.set(this.url); }
     catch (e) { console.error('3D scenes unavailable: ' + (e.message || e)); this.failed = true; }
   }
   set(url) { this.url = url || this.url; this.flat.set(url); this.deep?.set(url); }
