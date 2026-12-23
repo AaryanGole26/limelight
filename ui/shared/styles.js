@@ -1,0 +1,389 @@
+// The lyric styles. Each one draws purely from the song position, so seeking always lands right.
+import { iconFor } from './icons.js';
+import { program, rgb } from './glow.js';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const out3 = (x) => 1 - (1 - clamp(x)) ** 3;
+const inOut = (x) => { x = clamp(x); return x < 0.5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2; };
+const back = (x) => { x = clamp(x); const c = 1.9; return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2; };
+const LEAD = 0.18, FADE = 0.32;
+const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const chars = (s) => [...seg.segment(s)].map((x) => x.segment);
+const el = (tag, cls, parent, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; if (parent) parent.append(e); return e; };
+const rand = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+export const FONTS = {
+  bricolage: { name: 'Bricolage', css: "'Bricolage','Nirmala UI','Segoe UI',sans-serif" },
+  fraunces: { name: 'Fraunces', css: "'Fraunces LL','Nirmala UI',Georgia,serif" },
+  unbounded: { name: 'Unbounded', css: "'Unbounded LL','Nirmala UI','Segoe UI',sans-serif", k: 0.78 },
+  fredoka: { name: 'Fredoka', css: "'Fredoka LL','Nirmala UI','Segoe UI',sans-serif" },
+  mono: { name: 'JetBrains Mono', css: "'JetBrains LL',Consolas,'Nirmala UI',monospace", k: 0.88 },
+  system: { name: 'Windows default', css: "'Segoe UI Variable Display','Segoe UI','Nirmala UI',sans-serif" },
+};
+
+/** Shared handling for styles that keep a few lines on screen at once. */
+class Lines {
+  constructor(stage, before, after) { this.s = stage; this.before = before; this.after = after; this.nodes = new Map(); }
+  frame(t, i) {
+    const a = Math.max(0, i - this.before), b = Math.min(this.s.lines.length - 1, i + this.after);
+    for (const [k, n] of this.nodes) if (k < a || k > b) { n.el.remove(); this.nodes.delete(k); }
+    for (let k = a; k <= b; k++) {
+      let n = this.nodes.get(k);
+      if (!n) { n = this.build(this.s.lines[k], k); n.line = this.s.lines[k]; this.nodes.set(k, n); }
+      this.paint(n, t, k, k - i);
+    }
+  }
+  inOut(line, t) { return { enter: (t - (line.start - LEAD)) / FADE, leave: (t - line.out) / FADE }; }
+}
+/** Vertical anchor: how far down the screen the lyrics sit. */
+const anchor = { top: 0.2, middle: 0.5, bottom: 0.8 };
+
+class Sweep extends Lines {
+  constructor(s) { super(s, 1, 1); }
+  build(line) {
+    const n = el('div', 'n', this.s.root), row = el('div', 'row shadow', n);
+    const words = line.words.map((w) => { const x = el('span', 'w', row); el('span', 'lo', x, w.text); const hi = el('span', 'hi', x, w.text);
+      const ic = this.s.icon(w); if (ic) el('span', 'ic', row, ic); if (!w.glue) row.append(' '); return { x, hi, w }; });
+    n.style.fontSize = '5em'; const h = row.offsetHeight / this.s.unit;       // height in screen units at full size
+    return { el: n, row, words, h };
+  }
+  paint(n, t, k, rel) {
+    const { enter, leave } = this.inOut(n.line, t), y = this.s.y, e = out3(enter), l = out3(leave * 1.7);
+    const next = clamp(enter + 1.2), waiting = t < n.line.start - LEAD;
+    // The line to come waits underneath, small and faint, then rises into place.
+    const prev = this.s.lines[k - 1];
+    const soon = waiting && prev && n.line.start - prev.end < 2.5 ? 1 : 0;
+    const size = 3.5 + 1.5 * e, below = ((prev ? this.nodes.get(k - 1)?.h : 0) || n.h) / 2 + n.h * 0.35 + 1.6, off = (1 - e) * below - l * n.h * 0.6;
+    n.el.style.top = y * 100 + '%'; n.el.style.fontSize = size + 'em';
+    n.el.style.transform = `translateY(calc(-50% + ${off / size}em))`;
+    n.el.style.opacity = waiting ? (rel === 1 ? 0.42 * soon * clamp((t - (prev ? prev.start : 0)) / 0.5) : 0) : clamp(0.42 * soon + e) * (1 - l) ** 2 * next;
+    for (const { x, hi, w } of n.words) {
+      const p = clamp((t - w.start) / (w.end - w.start));
+      hi.style.clipPath = `inset(-20% ${(1 - p) * 100}% -20% 0)`;
+      x.style.transform = `translateY(${-0.05 * Math.sin(Math.PI * clamp((t - w.start) / 0.45))}em)`;
+    }
+  }
+}
+class Stack extends Lines {
+  constructor(s) { super(s, 1, 0); }
+  build(line, k) {
+    const n = el('div', 'n', this.s.root), groups = [];
+    for (let i = 0; i < line.words.length;) {               // two or three words per screen, never a lone leftover
+      const left = line.words.length - i, take = left === 4 ? 2 : Math.min(3, left);
+      const ws = line.words.slice(i, i + take); i += take;
+      const col = el('div', 'col shadow' + ((k + groups.length) % 2 ? ' flip' : ''), n);
+      const items = ws.map((w, j) => { const x = el('div', 'w', col); const len = Math.max(3, chars(w.text).length); x.style.fontSize = clamp(34 / len, 4.6, j === ws.length - 1 ? 10 : 7.5) + 'em'; x.append(w.text); const ic = this.s.icon(w); if (ic) { const q = el('span', 'ic', x, ic); q.style.fontSize = '.7em'; } return { x, w }; });
+      groups.push({ col, items, from: ws[0].start, to: 0 });
+      col.style.position = 'absolute';
+    }
+    groups.forEach((g, i) => { g.to = i + 1 < groups.length ? groups[i + 1].from - 0.08 : line.out; });
+    return { el: n, groups };
+  }
+  paint(n, t) {
+    n.el.style.top = this.s.y * 100 + '%';
+    for (const g of n.groups) {
+      const l = out3((t - g.to) / 0.2), live = t > g.from - 0.05 && l < 1; g.col.style.visibility = live ? 'visible' : 'hidden'; if (!live) continue;
+      g.col.style.transform = `translateY(-50%) translateY(${-l * 0.6}em) scale(${1 + 0.02 * this.s.beat})`; g.col.style.opacity = 1 - l;
+      g.items.forEach(({ x, w }, i) => { const p = (t - w.start + 0.05) / 0.26; x.style.transform = `translateY(${(1 - out3(p)) * 0.35}em) scale(${0.7 + 0.3 * back(p)})`; x.style.opacity = clamp(p * 2.5); x.style.color = i === g.items.length - 1 ? 'var(--accent)' : ''; });
+    }
+  }
+}
+class Punch extends Lines {
+  constructor(s) { super(s, 1, 0); }
+  build(line) {
+    const n = el('div', 'n', this.s.root);
+    const words = line.words.map((w) => { const x = el('div', 'w shadow', n); x.style.fontSize = clamp(62 / Math.max(3, chars(w.text).length), 6, 15) + 'em'; const ic = this.s.icon(w); if (ic) { const q = el('span', 'ic', x, ic); q.style.fontSize = '.55em'; } el('span', '', x, w.text); return { x, w }; });
+    return { el: n, words };
+  }
+  paint(n, t, k) {
+    n.el.style.top = this.s.y * 100 + '%';
+    n.words.forEach(({ x, w }, i) => {
+      const to = i + 1 < n.words.length ? n.words[i + 1].w.start : n.line.out, live = t >= w.start - 0.04 && t < to; x.style.visibility = live ? 'visible' : 'hidden'; if (!live) return;
+      const p = out3((t - w.start + 0.04) / 0.2), slow = (t - w.start) * 0.035, tilt = (rand(k * 31 + i) - 0.5) * 5;
+      x.style.transform = `translate(-50%,-50%) scale(${1.32 - 0.32 * p + slow + 0.03 * this.s.beat}) rotate(${tilt * (1 - p)}deg)`; x.style.opacity = clamp(p * 2); x.style.color = i % 3 === 2 ? 'var(--accent)' : '';
+    });
+  }
+}
+class Focus extends Lines {
+  constructor(s) { super(s, 1, 0); }
+  build(line) { const n = el('div', 'n', this.s.root), row = el('div', 'row shadow', n); n.style.fontSize = '5.2em';
+    const words = line.words.map((w) => { const x = el('span', 'w', row, w.text); const ic = this.s.icon(w); if (ic) el('span', 'ic', x, ic); if (!w.glue) row.append(' '); return { x, w }; }); return { el: n, words }; }
+  paint(n, t) {
+    const l = inOut((t - n.line.out) / 0.55); n.el.style.top = this.s.y * 100 + '%'; n.el.style.transform = `translateY(-50%) scale(${1 + 0.02 * clamp((t - n.line.start) / 6) + l * 0.04})`; n.el.style.opacity = 1 - l;
+    for (const { x, w } of n.words) { const p = out3((t - w.start + 0.12) / 0.5), b = (1 - p) * 0.28 + l * 0.2; x.style.filter = b > 0.004 ? `blur(${b}em)` : 'none'; x.style.opacity = p; x.style.transform = `scale(${1.16 - 0.16 * p})`; }
+  }
+}
+class Chat {
+  constructor(s) { this.s = s; this.feed = el('div', 'feed', s.root); this.feed.style.fontSize = '2.05em'; this.nodes = new Map(); }
+  frame(t, i) {
+    const a = Math.max(0, i - 3); for (const [k, n] of this.nodes) if (k < a || k > i) { n.b.remove(); this.nodes.delete(k); }
+    for (let k = a; k <= i; k++) {
+      const line = this.s.lines[k]; let n = this.nodes.get(k);
+      if (!n) { const b = el('div', 'b' + (Math.floor(k / 2) % 2 ? ' me' : '')); const w = line.words.map((x) => { const e = el('span', '', b, x.text + (x.glue ? '' : ' ')); const ic = this.s.icon(x); if (ic) { el('span', 'ic', e, ic); e.append(' '); } return { e, x }; }); n = { b, w }; const after = [...this.nodes.keys()].filter((q) => q > k).sort((p, q) => p - q)[0]; after == null ? this.feed.append(b) : this.nodes.get(after).b.before(b); this.nodes.set(k, n); }
+      const p = (t - line.start + LEAD) / 0.3, old = i - k;
+      n.b.style.transform = `translateY(${(1 - out3(p)) * 1.2}em) scale(${0.8 + 0.2 * back(p)})`; n.b.style.opacity = clamp(p * 2) * [1, 0.86, 0.6, 0.28][old] * (this.s.quiet(t, i));
+      for (const { e, x } of n.w) e.style.opacity = t >= x.start - 0.05 ? 1 : 0.36;
+    }
+    this.place();
+  }
+  place() { const f = this.feed.style, y = this.s.y; if (y < 0.4) { f.top = '8%'; f.bottom = ''; } else { f.top = ''; f.bottom = y > 0.6 ? '9%' : '34%'; } }
+}
+class Terminal {
+  constructor(s) { this.s = s; this.box = el('div', 'box', s.root); this.box.style.fontSize = '1.75em'; this.rows = Array.from({ length: 4 }, () => { const r = el('div', 'r', this.box); return { r, no: el('i', '', r), tx: el('span', '', r) }; }); this.cur = el('span', 'cur'); }
+  frame(t, i) {
+    const y = this.s.y; this.box.style.top = y < 0.4 ? '8%' : y > 0.6 ? '' : '36%'; this.box.style.bottom = y > 0.6 ? '9%' : '';
+    this.box.style.opacity = this.s.quiet(t, i);
+    this.rows.forEach((row, j) => {
+      const k = i - 3 + j, line = this.s.lines[k], now = j === 3; row.r.style.opacity = now ? 1 : 0.3 + j * 0.13;
+      if (!line) { row.no.textContent = '\u00a0'; row.tx.textContent = ''; if (now) row.tx.append(this.cur); return; }
+      const ic = (w) => { const q = this.s.icon(w); return q ? ' ' + q : ''; }; let s = now ? '' : line.words.map((w) => w.text + ic(w) + (w.glue ? '' : ' ')).join('').trim();
+      if (now) s = line.words.map((w) => { const c = chars(w.text), p = clamp((t - w.start) / Math.min(w.end - w.start, 0.05 * c.length + 0.05)); return p <= 0 ? '' : c.slice(0, Math.ceil(p * c.length)).join('') + (p >= 1 ? ic(w) + (w.glue ? '' : ' ') : ''); }).join('');
+      const m = Math.floor(line.start / 60), stamp = `${m}:${String(Math.floor(line.start % 60)).padStart(2, '0')}`; if (row.no.textContent !== stamp) row.no.textContent = stamp;
+      if (row.tx.firstChild?.nodeType !== 3) { row.tx.textContent = ''; row.tx.prepend(document.createTextNode('')); }
+      if (row.tx.firstChild.data !== s) row.tx.firstChild.data = s;
+      if (now) { if (this.cur.parentNode !== row.tx) row.tx.append(this.cur); this.cur.style.opacity = (t * 1.8) % 1 < 0.55 || t < line.words.at(-1).end ? 1 : 0; }
+    });
+  }
+}
+class Reel extends Lines {
+  constructor(s) { super(s, 1, 0); }
+  build(line, k) { const n = el('div', 'n', this.s.root), row = el('div', 'row shadow', n); n.style.fontSize = '5.6em'; let q = 0;
+    const words = line.words.map((w) => { const x = el('span', 'w', row); const cs = chars(w.text).map((c) => ({ c: el('span', 'c', x, c), r: rand(k * 97 + q++) })); const ic = this.s.icon(w); if (ic) cs.push({ c: el('span', 'c ic', x, ic), r: 0.5 }); if (!w.glue) row.append(' '); return { w, cs }; }); return { el: n, words }; }
+  paint(n, t) {
+    n.el.style.top = this.s.y * 100 + '%'; n.el.style.transform = 'translateY(-50%)';
+    for (const { w, cs } of n.words) cs.forEach(({ c, r }, i) => { const p = (t - w.start + 0.1 - i * 0.022) / (0.3 + r * 0.16), l = inOut((t - n.line.out + 0.04 - i * 0.012 * r) / 0.26), up = r > 0.5 ? 1 : -1;
+      c.style.transform = `translateY(${(1 - back(p)) * 1.25 * up - l * 1.25 * up}em)`; c.style.opacity = p > 0 && l < 1 ? 1 : 0; c.style.color = p < 1.6 ? 'var(--accent)' : ''; });
+  }
+}
+class Wall extends Lines {
+  constructor(s) { super(s, 4, 0); this.tilt = el('div', 'tilt', s.root); this.slab = el('div', 'slab', this.tilt); this.tilt.style.fontSize = '4.6em'; this.tops = []; this.cam = null; }
+  build(line, k) { const l = el('div', 'l shadow', this.slab); const words = line.words.map((w) => { const x = el('span', 'w', l); const cs = chars(w.text).map((c) => el('span', 'w', x, c)); const ic = this.s.icon(w); if (ic) cs.push(el('span', 'w ic', x, ic)); if (!w.glue) l.append(' '); return { w, cs }; });
+    const fs = parseFloat(getComputedStyle(this.slab).fontSize) || 1; const h = l.offsetHeight / fs + 0.16; const before = this.tops[k - 1]; this.tops[k] = { top: before ? before.top + before.h : 0, h }; l.style.top = this.tops[k].top + 'em'; return { el: l, words }; }
+  frame(t, i) {
+    super.frame(t, i); const here = this.tops[i], prev = this.tops[i - 1] || here; if (!here) return;
+    const p = inOut((t - this.s.lines[i].start + LEAD) / 0.7), a = prev.top + prev.h / 2, b = here.top + here.h / 2, y = a + (b - a) * p;
+    const sway = Math.sin(t * 0.21) * 8; this.tilt.style.top = this.s.y * 100 + '%'; this.tilt.style.opacity = this.s.quiet(t, i);
+    this.tilt.style.transform = `rotateY(${-18 + sway}deg) rotateX(${16 + Math.sin(t * 0.17) * 4}deg) rotateZ(${-4 + sway * 0.15}deg)`;
+    this.slab.style.transform = `translateY(${-y}em)`;
+  }
+  paint(n, t, k, rel) { n.el.style.opacity = [0.16, 0.3, 0.46, 0.66, 1][rel + 4] ?? 0;
+    for (const { w, cs } of n.words) cs.forEach((c, i) => { const p = (t - w.start - (i / cs.length) * Math.min(0.25, w.end - w.start) + 0.05) / 0.2; c.style.opacity = clamp(p * 2); c.style.transform = `translateZ(${(1 - out3(p)) * 1.6}em) scale(${0.6 + 0.4 * back(p)})`; c.style.color = rel === 0 && t < w.end + 0.12 && t >= w.start - 0.05 ? 'var(--accent)' : ''; }); }
+}
+class Stars extends Lines {
+  constructor(s) { super(s, 1, 0); const NS = 'http://www.w3.org/2000/svg'; this.svg = document.createElementNS(NS, 'svg'); this.NS = NS; s.root.append(this.svg); }
+  build(line, k) {
+    const { w: W, h: H, unit: u } = this.s, n = line.words.length, per = Math.max(3, Math.ceil(n / Math.ceil(n / 7))), rows = Math.ceil(n / per), g = document.createElementNS(this.NS, 'g'); this.svg.append(g);
+    const box = el('div', '', this.s.root), size = 3.1;
+    const pts = line.words.map((w, i) => { const r = Math.floor(i / per), c = i % per, m = Math.min(per, n - r * per); const span = Math.min(W * 0.78, m * u * 13); const x = W / 2 + (m > 1 ? (c / (m - 1) - 0.5) * span * (1 - 1 / (m + 1)) : 0); const zig = (rand(k * 53 + i) - 0.5) * 4.2 + (c % 2 ? 2 : -2); return { x, y: clamp(this.s.y * H + ((r - (rows - 1) / 2) * 12 + zig) * u, 8 * u, H - 8 * u), w }; });
+    const mk = (t, a) => { const e = document.createElementNS(this.NS, t); for (const [q, v] of Object.entries(a)) e.setAttribute(q, v); g.append(e); return e; };
+    const items = pts.map((p, i) => { const q = pts[i - 1]; const len = q ? Math.hypot(p.x - q.x, p.y - q.y) : 0; const line = q && mk('line', { x1: q.x, y1: q.y, x2: p.x, y2: p.y, stroke: 'var(--accent)', 'stroke-width': 0.22 * u, 'stroke-dasharray': len, 'stroke-linecap': 'round' });
+      const halo = mk('circle', { cx: p.x, cy: p.y, r: 1.7 * u, fill: 'var(--accent)' }), dot = mk('circle', { cx: p.x, cy: p.y, r: 0.62 * u, fill: '#fff' }); const x = el('div', 't shadow', box, p.w.text); x.style.cssText = `left:${p.x}px;top:${p.y + (i % 2 ? 3.1 : -3.1) * u}px;font-size:${size}em`; const ic = this.s.icon(p.w); if (ic) el('span', 'ic', x, ic); return { ...p, line, len, halo, dot, x }; });
+    return { el: { remove: () => { g.remove(); box.remove(); } }, g, box, items };
+  }
+  paint(n, t) { const l = out3((t - n.line.out) / 0.45); n.g.style.opacity = n.box.style.opacity = 1 - l;
+    n.items.forEach((q, i) => { const from = i ? n.items[i - 1].w.start + 0.05 : q.w.start - 0.2, p = clamp((t - from) / Math.max(0.12, q.w.start - from)), on = (t - q.w.start) / 0.3; if (q.line) { q.line.style.strokeDashoffset = q.len * (1 - inOut(p)); q.line.style.opacity = p > 0 ? 0.75 : 0; }
+      q.dot.style.opacity = clamp(on * 4 + 0.0) ; q.halo.style.opacity = on > 0 ? 0.22 + 0.55 * Math.exp(-on * 1.4) + 0.15 * this.s.beat : 0; q.x.style.opacity = clamp(on * 2 + 0.25); q.x.style.transform = `translate(-50%,-50%) translateY(${(1 - out3(on + 0.2)) * (i % 2 ? -0.35 : 0.35)}em)`; }); }
+}
+class Cascade extends Lines {
+  // Words step down the screen, each at its own size and offset. The longest one gets a solid block.
+  constructor(s) { super(s, 1, 0); }
+  build(line, k) {
+    const n = el('div', 'n', this.s.root), col = el('div', 'col shadow', n); n.style.fontSize = '3.3em';
+    const long = line.words.reduce((a, w, i, L) => (w.text.length > L[a].text.length ? i : a), 0);
+    const words = line.words.map((w, i) => { const r = rand(k * 17 + i), x = el('div', 'w' + (i === long ? ' block' : ''), col, w.text); const ic = this.s.icon(w); if (ic) el('span', 'ic', x, ic); x.style.fontSize = 0.82 + r * 0.75 + 'em'; return { x, w, dx: (rand(k * 29 + i) - 0.5) * 2.6 }; });
+    const u = this.s.unit * 3.3; for (const q of words) q.mid = (q.x.offsetTop + q.x.offsetHeight / 2) / u; return { el: n, col, words };
+  }
+  paint(n, t) {
+    const l = inOut((t - n.line.out) / 0.4); let y = n.words[0].mid; n.words.forEach((q, i) => { if (i) y += (q.mid - n.words[i - 1].mid) * inOut((t - q.w.start + 0.15) / 0.35); });
+    n.el.style.top = this.s.y * 100 + '%'; n.col.style.transform = `translateY(${-y - l * 0.8}em)`; n.el.style.opacity = 1 - l;
+    n.words.forEach(({ x, w, dx, mid }) => { const p = (t - w.start + 0.06) / 0.28, far = clamp((y - mid) / 5); x.style.opacity = clamp(p * 2.5) * (1 - far * 0.85); x.style.transform = `translate(${dx}em,${(1 - out3(p)) * -0.5}em) scale(${0.75 + 0.25 * back(p)})`; });
+  }
+}
+class Lens extends Lines {
+  // Three words at a time seen through a round lens: letters swell in the middle and bend at the rim.
+  constructor(s) { super(s, 1, 0); }
+  build(line) {
+    const n = el('div', 'n', this.s.root), groups = []; n.style.fontSize = '5.4em';
+    for (let i = 0; i < line.words.length;) { const left = line.words.length - i, take = left === 4 ? 2 : Math.min(3, left), ws = line.words.slice(i, i + take); i += take; const col = el('div', 'col shadow', n);
+      const cs = []; for (const w of ws) { const r = el('div', 'rw', col), g = chars(w.text), ic = this.s.icon(w); g.forEach((c) => cs.push({ c: el('span', 'c', r, c), w })); if (ic) cs.push({ c: el('span', 'c ic', r, ic), w }); } groups.push({ col, cs, from: ws[0].start }); }
+    const u = this.s.unit * 5.4;
+    groups.forEach((g, i) => { g.to = i + 1 < groups.length ? groups[i + 1].from - 0.06 : line.out; const W = g.col.offsetWidth, H = g.col.offsetHeight; for (const q of g.cs) { const p = q.c.parentElement; q.x = (q.c.offsetLeft + q.c.offsetWidth / 2 - W / 2) / u; q.y = (p.offsetTop + p.offsetHeight / 2 - H / 2) / u; } g.R = Math.max(1.9, ...g.cs.map((q) => Math.hypot(q.x, q.y))) * 1.08; });
+    return { el: n, groups };
+  }
+  paint(n, t) {
+    n.el.style.top = this.s.y * 100 + '%';
+    for (const g of n.groups) {
+      const l = out3((t - g.to) / 0.22), live = t > g.from - 0.06 && l < 1; g.col.style.visibility = live ? 'visible' : 'hidden'; if (!live) continue; g.col.style.opacity = 1 - l; g.col.style.transform = `translate(-50%,-50%) scale(${1 + l * 0.15})`;
+      const k = 0.62 + 0.16 * this.s.beat + 0.06 * Math.sin(t * 1.4), cx = Math.sin(t * 0.7) * 0.35, cy = Math.cos(t * 0.9) * 0.2;
+      for (const { c, w, x, y } of g.cs) { const p = (t - w.start + 0.05) / 0.24, X = x - cx, Y = y - cy, r = Math.min(1, Math.hypot(X, Y) / g.R), m = 1 - r * r, z = 0.76 + k * 0.85 * m, pull = k * 0.3 * m; c.style.transform = `translate(${X * pull}em,${Y * pull}em) rotate(${clamp(X * Y * 6, -16, 16)}deg) skewX(${clamp(-X * Y * 5, -12, 12)}deg) scale(${z * (0.6 + 0.4 * back(p))})`; c.style.opacity = clamp(p * 2.4); }
+    }
+  }
+}
+class Branch {
+  // The song grows along one long stem. Every word sprouts its own twig.
+  constructor(s) { this.s = s; this.c = el('canvas', '', s.root); this.x = this.c.getContext('2d'); this.all = s.lines.flatMap((l) => l.words).map((w, i) => ({ w, i, slot: i % 4 })); }
+  frame(t) {
+    const { w: W, h: H, unit: u } = this.s, dpr = Math.min(1.5, devicePixelRatio || 1), x = this.x; if (this.c.width !== Math.round(W * dpr)) { this.c.width = Math.round(W * dpr); this.c.height = Math.round(H * dpr); } x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    const css = getComputedStyle(this.s.root), ink = css.getPropertyValue('--text').trim(), acc = css.getPropertyValue('--accent').trim(), v = 12 * u, X0 = W * 0.7, Y = this.s.y * H; const y = (T) => Y + (Math.sin(T * 0.9) * 2.6 + Math.sin(T * 0.37 + 1) * 2.2) * u, px = (T) => X0 + (T - t) * v; const fade = (X) => clamp((X - W * 0.06) / (W * 0.14));
+    x.shadowColor = `rgba(0,0,0,${this.s.shade})`; x.shadowBlur = u * 0.9 * dpr; x.lineCap = 'round'; const from = t - (X0 - W * 0.06) / v; const g = x.createLinearGradient(W * 0.06, 0, W * 0.22, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, ink); x.strokeStyle = g; x.lineWidth = 0.3 * u; x.beginPath(); for (let T = from; T <= t; T += 0.06) x.lineTo(px(T), y(T)); x.lineTo(px(t), y(t)); x.stroke();
+    x.font = `640 ${2.7 * u}px ${this.s.font}`; x.textAlign = 'center';
+    for (const { w, i, slot } of this.all) { if (w.start > t || w.start < from) continue; const X = px(w.start), y0 = y(w.start), p = (t - w.start) / 0.4, e = back(p), up = slot % 2 ? 1 : -1, len = (slot < 2 ? 5.2 : 10.4) * u * e, lean = (rand(i) - 0.5) * 3 * u, tx = X + lean, ty = y0 + up * len; const now = t < w.end + 0.1; x.globalAlpha = fade(X) * clamp(p * 3);
+      x.strokeStyle = ink; x.lineWidth = 0.18 * u; x.beginPath(); x.moveTo(X, y0); x.quadraticCurveTo(X + lean * 0.1, y0 + up * len * 0.6, tx, ty); x.stroke(); x.fillStyle = now ? acc : ink; x.beginPath(); x.arc(tx, ty, (0.45 + (now ? 0.35 : 0)) * u, 0, 7); x.fill(); x.textBaseline = up < 0 ? 'alphabetic' : 'top'; const ic = this.s.icon(w); x.fillText(w.text + (ic ? ' ' + ic : ''), tx, ty + up * 1.1 * u); }
+    x.globalAlpha = 1; x.fillStyle = acc; x.beginPath(); x.arc(px(t), y(t), (0.7 + 0.5 * this.s.beat) * u, 0, 7); x.fill();
+  }
+}
+class Web extends Lines {
+  // A spider spins one web per line and stops at each word.
+  constructor(s) { super(s, 1, 0); }
+  build(line, k) { const c = el('canvas', '', this.s.root), { w: W, h: H, unit: u } = this.s, dpr = Math.min(1.5, devicePixelRatio || 1); c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); const n = line.words.length, N = Math.max(8, n), a0 = -Math.PI * 0.86 + rand(k) * 0.2, R = Array.from({ length: N }, (_, i) => (15.5 + rand(k * 13 + i) * 3) * u);
+    const cy = clamp(this.s.y * H, 24 * u, H - 24 * u); return { el: c, x: c.getContext('2d'), dpr, N, a: (i) => a0 + (i / N) * Math.PI * 2, R, cx: W / 2, cy }; }
+  paint(n, t) {
+    const { x, N, a, R, cx, cy, line } = n, { w: W, h: H, unit: u } = this.s; x.setTransform(n.dpr, 0, 0, n.dpr, 0, 0); x.clearRect(0, 0, W, H); const l = inOut((t - line.out) / 0.4); if (l >= 1) return; x.globalAlpha = 1 - l; const css = getComputedStyle(this.s.root), ink = css.getPropertyValue('--text').trim(), acc = css.getPropertyValue('--accent').trim();
+    const L = line.words, end = L.at(-1).end, prog = clamp((t - line.start + LEAD) / Math.max(0.6, end - line.start)); const sway = Math.sin(t * 0.8) * 0.02, at = (i, f) => [cx + Math.cos(a(i) + sway) * R[((i % N) + N) % N] * f * 1.5, cy + Math.sin(a(i) + sway) * R[((i % N) + N) % N] * f + (1 - f) * 0.6 * u];
+    x.shadowColor = `rgba(0,0,0,${this.s.shade})`; x.shadowBlur = u * n.dpr; x.strokeStyle = ink; x.lineCap = 'round'; x.lineWidth = 0.14 * u; const spokes = out3((t - line.start + LEAD) / 0.6); x.globalAlpha = 0.75 * (1 - l); x.beginPath(); for (let i = 0; i < N; i++) { x.moveTo(cx, cy); const [X, Y] = at(i, spokes); x.lineTo(X, Y); } x.stroke();
+    const turns = 5, total = turns * N * prog; x.lineWidth = 0.1 * u; x.beginPath(); for (let s = 0; s < total; s++) { const f0 = 0.16 + (s / (turns * N)) * 0.76, f1 = 0.16 + ((s + 1) / (turns * N)) * 0.76, [X0, Y0] = at(s, f0), [X1, Y1] = at(s + 1, f1), e = Math.min(1, total - s), mx = (X0 + X1) / 2 + (cx - (X0 + X1) / 2) * 0.1, my = (Y0 + Y1) / 2 + (cy - (Y0 + Y1) / 2) * 0.1; x.moveTo(X0, Y0); if (e >= 1) x.quadraticCurveTo(mx, my, X1, Y1); else x.lineTo(X0 + (X1 - X0) * e, Y0 + (Y1 - Y0) * e); } x.stroke();
+    x.font = `680 ${3 * u}px ${this.s.font}`; x.textBaseline = 'middle'; let sx = cx, sy = cy, sa = 0;
+    L.forEach((w, i) => { const p = (t - w.start + 0.05) / 0.25, [X, Y] = at(i, 1.0), go = inOut((t - w.start + 0.22) / 0.24); sa = go > 0 ? Math.atan2(Y - sy, X - sx) : sa; sx += (X - sx) * go; sy += (Y - sy) * go; if (p <= 0) return; const c = Math.cos(a(i)); x.globalAlpha = clamp(p * 2) * (1 - l); x.textAlign = c > 0.35 ? 'left' : c < -0.35 ? 'right' : 'center'; x.fillStyle = t < w.end + 0.1 ? acc : ink; const ic = this.s.icon(w); x.fillText(w.text + (ic ? ' ' + ic : ''), X + c * 2 * u, Y + Math.sin(a(i)) * 2.4 * u); });
+    x.globalAlpha = 1 - l; x.save(); x.translate(sx, sy); x.rotate(sa + Math.PI / 2); x.fillStyle = acc; x.strokeStyle = acc; x.lineWidth = 0.24 * u; const b = 1 + 0.25 * this.s.beat; x.beginPath(); for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const k = (i - 1.5) * 0.75 * u, q = Math.sin(t * 16 + i * 2 + s) * 0.22 * u; x.moveTo(0, k * 0.3); x.lineTo(s * 1.25 * u * b, k + q - 0.35 * u); x.lineTo(s * 2 * u * b, k * 1.7 + q); } x.stroke(); x.beginPath(); x.ellipse(0, 0.75 * u, 0.72 * u * b, 0.95 * u * b, 0, 0, 7); x.fill(); x.beginPath(); x.arc(0, -0.45 * u, 0.5 * u, 0, 7); x.fill(); x.restore(); x.globalAlpha = 1;
+  }
+}
+class Poster {
+  // The whole verse as a block of capitals, every line stretched to the same width.
+  constructor(s) { this.s = s; this.box = el('div', 'sheet shadow', s.root); this.box.style.fontSize = '2.9em'; this.roll = el('div', 'roll', this.box); this.nodes = new Map(); }
+  frame(t, i) {
+    const a = Math.max(0, i - 4), b = Math.min(this.s.lines.length - 1, i + 3), H = 1.32; for (const [k, n] of this.nodes) if (k < a || k > b) { n.r.remove(); this.nodes.delete(k); }
+    const p = inOut((t - this.s.lines[i].start + LEAD) / 0.45), pos = Math.max(0, i - 1 + p); this.box.style.top = this.s.y * 100 + '%'; this.box.style.opacity = this.s.quiet(t, i); this.roll.style.transform = `translateY(${-pos * H}em)`;
+    for (let k = a; k <= b; k++) { let n = this.nodes.get(k); if (!n) { const line = this.s.lines[k], r = el('div', 'rowl', this.roll); r.style.top = k * H - H / 2 + 'em'; const len = line.words.reduce((q, w) => q + chars(w.text).length + 1, 0); r.style.setProperty('--k', clamp(33 / len, 0.55, 1)); if (len < 9) r.classList.add(k % 2 ? 'right' : 'left'); const words = line.words.map((w) => { const x = el('span', 'w', r), cs = chars(w.text.toUpperCase()).map((c) => el('span', 'c', x, c)); const ic = this.s.icon(w); if (ic) cs.push(el('span', 'c ic', x, ic)); return { w, cs }; }); n = { r, words }; this.nodes.set(k, n); }
+      n.r.style.opacity = clamp(1 - Math.abs(k - pos) * 0.2, 0.15, 1); for (const { w, cs } of n.words) cs.forEach((c, j) => { const at = w.start + (j / cs.length) * Math.min(0.3, w.end - w.start), q = (t - at + 0.04) / 0.18; c.style.opacity = 0.2 + 0.8 * clamp(q * 1.6); c.style.transform = q > 0 && q < 1 ? `translateY(${-0.22 * Math.sin(Math.PI * q)}em)` : ''; c.style.fontWeight = q > 0 ? 800 : 500; c.style.color = k === i && q > 0 && t < w.end + 0.1 ? 'var(--accent)' : ''; }); }
+  }
+}
+class Phrases extends Lines {
+  constructor(s) { super(s, 1, 0); }
+  split(line, max) { const g = []; for (let i = 0; i < line.words.length;) { const left = line.words.length - i, take = left <= max ? left : left === max + 1 ? Math.ceil(left / 2) : max; g.push(line.words.slice(i, i + take)); i += take; } return g; }
+  build(line) { const n = el('div', 'n', this.s.root); n.style.fontSize = this.fs + 'em'; const gs = this.split(line, this.max), groups = gs.map((ws) => { const p = el('div', 'ph shadow', n); const words = ws.map((w) => { const x = el('span', 'w', p, w.text); const ic = this.s.icon(w); const i = ic && el('span', 'ic', p, ic); if (!w.glue) p.append(' '); return { x, i, w }; }); return { p, words, from: ws[0].start }; }); groups.forEach((g, i) => { g.to = i + 1 < groups.length ? groups[i + 1].from - 0.1 : line.out; }); return { el: n, groups }; }
+}
+class Glide extends Phrases {
+  // Short phrases slide through, and a band of light crosses the letters.
+  constructor(s) { super(s); this.fs = 5.6; this.max = 4; }
+  paint(n, t) { n.el.style.top = this.s.y * 100 + '%'; for (const g of n.groups) { const e = out3((t - g.from + 0.16) / 0.55), l = inOut((t - g.to) / 0.34), live = e > 0 && l < 1; g.p.style.visibility = live ? 'visible' : 'hidden'; if (!live) continue; const drift = (t - g.from) * 0.05; g.p.style.transform = `translate(-50%,-50%) translateX(${(1 - e) * 2.4 - drift - l * 2.4}em)`; g.p.style.opacity = clamp(e * 1.4) * (1 - l); const b = (1 - e) * 0.12 + l * 0.14; g.p.style.filter = b > 0.004 ? `blur(${b}em)` : 'none';
+    const span = Math.max(0.9, g.to - g.from), lp = ((t - g.from) / span) * 1.5 - 0.25; g.words.forEach(({ x, i, w }, j) => { const at = (j + 0.5) / g.words.length, near = Math.exp(-(((lp - at) / 0.16) ** 2)), p = clamp((t - w.start + 0.08) / 0.2); x.style.opacity = 0.3 + 0.7 * p; x.style.color = `color-mix(in oklab,var(--accent) ${near * 90}%,var(--text))`; x.style.transform = `translateY(${-0.07 * near}em)`; if (i) { i.style.opacity = p; i.style.transform = `scale(${back(p)})`; } }); } }
+}
+class Satin extends Phrases {
+  // Words are wiped in with a long soft edge, as if drawn through cloth.
+  constructor(s) { super(s); this.fs = 5; this.max = 5; }
+  paint(n, t) { n.el.style.top = this.s.y * 100 + '%'; for (const g of n.groups) { const l = inOut((t - g.to + 0.05) / 0.5), live = t > g.from - 0.2 && l < 1; g.p.style.visibility = live ? 'visible' : 'hidden'; if (!live) continue; g.p.style.transform = `translate(-50%,-50%) scale(${1 + 0.012 * (t - g.from)},1)`; g.p.style.opacity = 1 - l; const sm = l * 0.22; g.p.style.filter = sm > 0.004 ? `blur(${sm}em)` : 'none';
+    for (const { x, i, w } of g.words) { const p = clamp((t - w.start + 0.18) / Math.max(0.5, (w.end - w.start) * 1.3)), a = -60 + 160 * p; const m = p >= 1 ? 'none' : `linear-gradient(90deg,#000 ${a}%,transparent ${a + 60}%)`; x.style.maskImage = m; const e = out3(p); x.style.transform = `translateX(${(1 - e) * 0.3}em) scaleX(${1.18 - 0.18 * e})`; x.style.color = `color-mix(in oklab,var(--accent) ${(1 - p) * 85}%,var(--text))`; if (i) i.style.opacity = clamp((p - 0.5) * 2); } } }
+}
+class Dust {
+  // Words made of loose grains. They gather for each phrase and move aside for the mouse pointer.
+  constructor(s) { this.s = s; this.c = el('canvas', '', s.root); this.shape = new Map(); this.w = this.scene ? 5200 : 7000; this.n = this.w + (this.scene ? 6200 : 0); this.wantsPointer = true;
+    const gl = (this.gl = this.c.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false }));
+    if (gl) {
+      this.u = program(gl, `attribute vec2 p; attribute float a; varying float v; uniform vec2 res; uniform float size;
+        void main(){ v=a; gl_Position=vec4(p.x/res.x*2.-1.,1.-p.y/res.y*2.,0.,1.); gl_PointSize=size; }`,
+        `precision mediump float; varying float v; uniform vec3 c0,c1; uniform float shade, vis;
+        void main(){ float d=length(gl_PointCoord-.5)*2.; if(shade>0.){ if(v>1.5) discard; float i=shade*(1.-smoothstep(.2,1.,d))*vis; gl_FragColor=vec4(0.,0.,0.,i); return; }
+          float i=(1.-smoothstep(.75,1.,d))*vis*(v>1.5?.62:1.); gl_FragColor=vec4((v>.5?c1:c0)*i,i); }`);
+      const p = gl.getParameter(gl.CURRENT_PROGRAM); this.pos = new Float32Array(this.n * 2); this.vb = gl.createBuffer(); this.ap = gl.getAttribLocation(p, 'p');
+      const tag = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tag); gl.bufferData(gl.ARRAY_BUFFER, Float32Array.from({ length: this.n }, (_, i) => (i >= this.w ? 2 : i % 5 === 0 ? 1 : 0)), gl.STATIC_DRAW);
+      const at = gl.getAttribLocation(p, 'a'); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 1, gl.FLOAT, false, 0, 0); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    }
+    this.p = new Float32Array(this.n * 4); for (let i = 0; i < this.n; i++) { const a = rand(i) * 6.283, r = Math.sqrt(rand(i + 0.5)); this.p[i * 4] = 0.5 + Math.cos(a) * r * 0.2; this.p[i * 4 + 1] = 0.5 + Math.sin(a) * r * 0.3; } }
+  phrases(k) { const line = this.s.lines[k]; if (!line) return []; if (line.ph) return line.ph; const out = []; for (let i = 0; i < line.words.length;) { const left = line.words.length - i, take = left === 5 ? 3 : Math.min(4, left); out.push(line.words.slice(i, i + take)); i += take; } return (line.ph = out.map((w) => ({ text: w.map((x) => x.text + (x.glue ? '' : ' ')).join('').trim(), start: w[0].start }))); }
+  target(text) {
+    if (this.shape.has(text)) return this.shape.get(text);
+    const { w, h, unit: u, font } = this.s, c = new OffscreenCanvas(Math.max(2, Math.round(w)), Math.max(2, Math.round(24 * u))), x = c.getContext('2d', { willReadFrequently: true });
+    // In front of a picture the words are smaller and may take two rows.
+    const parts = text.split(' '), rows = this.scene && parts.length > 2 ? [parts.slice(0, Math.ceil(parts.length / 2)).join(' '), parts.slice(Math.ceil(parts.length / 2)).join(' ')] : [text];
+    let fs = (this.scene ? 8.4 : 13) * u; x.font = `800 ${fs}px ${font}`; const tw = Math.max(...rows.map((r) => x.measureText(r).width)), room = this.scene ? Math.min(w * 0.8, 62 * u) : w * 0.8; if (tw > room) fs *= room / tw; x.font = `800 ${fs}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'middle'; rows.forEach((r, i) => x.fillText(r, c.width / 2, c.height / 2 + (i - (rows.length - 1) / 2) * fs * 0.98));
+    const d = x.getImageData(0, 0, c.width, c.height).data, st = Math.max(1, Math.round(u * 0.2)), pts = []; for (let yy = 0; yy < c.height; yy += st) for (let xx = 0; xx < c.width; xx += st) if (d[(yy * c.width + xx) * 4 + 3] > 120) pts.push(xx, yy + this.s.y * h - c.height / 2);
+    const t = new Float32Array(this.w * 2); const m = pts.length / 2; for (let i = 0; i < this.w; i++) { const q = m ? Math.floor(((i + rand(i + 9)) / this.w) * m) : 0; t[i * 2] = m ? pts[q * 2] + (rand(i + 3) - 0.5) * st * 0.6 : w / 2; t[i * 2 + 1] = m ? pts[q * 2 + 1] + (rand(i + 7) - 0.5) * st * 0.6 : h / 2; }
+    if (this.shape.size > 6) this.shape.delete(this.shape.keys().next().value); this.shape.set(text, t); return t;
+  }
+  frame(t, i) {
+    const { w, h, unit: u } = this.s, dpr = Math.min(1.5, devicePixelRatio || 1); if (this.c.width !== Math.round(w * dpr)) { this.c.width = Math.round(w * dpr); this.c.height = Math.round(h * dpr); for (let q = 0; q < this.n; q++) if (this.p[q * 4] < 2) { this.p[q * 4] *= w; this.p[q * 4 + 1] = this.s.y * h + (this.p[q * 4 + 1] - 0.5) * h; } }
+    let ph = null; for (const q of this.phrases(i)) if (t >= q.start - 0.3) ph = q; if (!ph) ph = this.phrases(i)[0];
+    const tg = this.target(ph.text), dt = clamp(this.s.dt, 0.001, 0.05), P = this.p, ptr = this.s.pointer, R = 9 * u, k = 1 - Math.exp(-dt * 9), vis = this.s.quiet(t, i), cy = clamp(this.s.y * h, 25 * u, h - 25 * u);
+    for (let q = 0; q < this.n; q++) {
+      const o = q * 4; let tx, ty;
+      if (q >= this.w) { const z = this.place(q - this.w, t); tx = w / 2 + z[0] * u; ty = cy + z[1] * u; } else { tx = tg[q * 2] + Math.sin(t * 1.3 + q) * u * 0.05; ty = tg[q * 2 + 1] + Math.cos(t * 1.1 + q * 1.7) * u * 0.05; }
+      if (ptr) { const dx = tx - ptr.x, dy = ty - ptr.y, dd = Math.hypot(dx, dy); if (dd < R) { const f = (R - dd) / (dd || 1); tx += dx * f; ty += dy * f; } }
+      const e = Math.min(1, k * (q >= this.w ? 1.9 : 0.55 + rand(q) * 0.9)); P[o] += (tx - P[o]) * e; P[o + 1] += (ty - P[o + 1]) * e; this.pos[q * 2] = P[o]; this.pos[q * 2 + 1] = P[o + 1];
+    }
+    const gl = this.gl; if (!gl || gl.isContextLost()) return;
+    const css = getComputedStyle(this.s.root), tint = (v) => rgb(css.getPropertyValue(v).trim()), g = Math.max(1.6, u * 0.3 * dpr) * (1 + 0.25 * this.s.beat);
+    gl.viewport(0, 0, this.c.width, this.c.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.vb); gl.bufferData(gl.ARRAY_BUFFER, this.pos, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(this.ap); gl.vertexAttribPointer(this.ap, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform2f(this.u('res'), w, h); gl.uniform1f(this.u('vis'), vis); gl.uniform3fv(this.u('c0'), tint('--text')); gl.uniform3fv(this.u('c1'), tint('--accent'));
+    // The picture first, then a soft shadow, then the words on top.
+    gl.uniform1f(this.u('shade'), 0); gl.uniform1f(this.u('size'), g * 0.9); if (this.n > this.w) gl.drawArrays(gl.POINTS, this.w, this.n - this.w);
+    gl.uniform1f(this.u('shade'), Math.max(0.001, this.s.shade * 0.2)); gl.uniform1f(this.u('size'), g * 4.5); gl.drawArrays(gl.POINTS, 0, this.w);
+    gl.uniform1f(this.u('shade'), 0); gl.uniform1f(this.u('size'), g * 1.25); gl.drawArrays(gl.POINTS, 0, this.w);
+  }
+  end() { this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); }
+}
+
+class Vinyl extends Dust {
+  // A turning record made of the same grains.
+  get scene() { return true; }
+  place(i, t) { this.g ??= Array.from({ length: 6200 }, (_, k) => { if (k < 420) { const a = rand(k) * 6.283, r = 2.1 + (k % 3) * 0.35; return [r, a]; } const band = Math.floor(Math.sqrt(rand(k + 0.3)) * 26), r = 5.5 + band * 0.66 + (band % 7 === 6 ? 0.3 : 0), a = rand(k * 1.7) * 6.283; return [r, a]; }); const [r, a0] = this.g[i], a = a0 + t * 1.1, shine = 1 + 0.012 * Math.sin(a0 * 3 + r) + 0.02 * this.s.beat; return [Math.cos(a) * r * shine, Math.sin(a) * r * shine]; }
+}
+class Rose extends Dust {
+  // A rose of grains, turning slowly on its stem. The bloom follows a well-known mathematical surface.
+  get scene() { return true; }
+  place(i, t) {
+    this.g ??= Array.from({ length: 6200 }, (_, k) => {
+      if (k < 520) { const f = k / 520; return [Math.sin(f * 2.4) * 1.6 + (rand(k) - 0.5) * 0.5, 4 + f * 21, (rand(k + 5) - 0.5) * 0.5, 1]; }
+      if (k < 1300) { const s = k % 2 ? 1 : -1, f = rand(k), wv = Math.sin(Math.PI * f) * 2.1 * (rand(k + 3) * 2 - 1); return [s * (1 + f * 7.5), 15.5 + (s > 0 ? 0 : 3.6) - f * 4.2 + wv, wv * 0.6, 1]; }
+      const x = rand(k * 3.1) < 0.72 ? 1 - 0.05 * rand(k) ** 2 : Math.sqrt(rand(k)), th = -2 * Math.PI + 17 * Math.PI * rand(k + 0.7) ** 0.7,   // most grains trace the petal edges
+        ph = (Math.PI / 2) * Math.exp(-th / (8 * Math.PI)), m = (((3.6 * th) % 6.2832) + 6.2832) % 6.2832, X = 1 - 0.5 * (1.25 * (1 - m / Math.PI) ** 2 - 0.25) ** 2, y = 1.95653 * x * x * (1.27689 * x - 1) ** 2 * Math.sin(ph), r = X * (x * Math.sin(ph) + y * Math.cos(ph)); return [r * Math.sin(th) * 14, X * (x * Math.cos(ph) - y * Math.sin(ph)) * 14, r * Math.cos(th) * 14, 0]; });
+    const [x, y, z, stem] = this.g[i], b = 1 + 0.03 * this.s.beat, lean = Math.sin(t * 0.9) * 0.05;
+    if (stem) return [x - (y - 25) * lean, y];
+    const a = t * 0.35, X = x * Math.cos(a) + z * Math.sin(a), Z = z * Math.cos(a) - x * Math.sin(a);
+    return [X * b + 31 * lean, -7 - y * 0.75 * b + Z * 0.66 * b];
+  }
+}
+
+export const STYLES = {
+  sweep: { name: 'Sweep', about: 'One line that fills with colour as it is sung, with the next line waiting below.', make: Sweep },
+  stack: { name: 'Stack', about: 'Two or three huge words piled up, switching sides as they go.', make: Stack },
+  punch: { name: 'Punch', about: 'One word at a time, as big as it will go.', make: Punch },
+  focus: { name: 'Focus', about: 'Words sharpen into view, then blur away together.', make: Focus },
+  chat: { name: 'Chat', about: 'The song as a conversation, one bubble per line.', make: Chat },
+  terminal: { name: 'Terminal', about: 'Lines typed into a console, stamped with their time in the song.', make: Terminal },
+  reel: { name: 'Reel', about: 'Letters roll into place from above and below.', make: Reel },
+  wall: { name: 'Wall', about: 'The song painted on a slowly turning wall, letter by letter.', make: Wall },
+  stars: { name: 'Stars', about: 'A line travels from word to word and lights each one.', make: Stars },
+  dust: { name: 'Dust', about: 'Words made of loose grains that move aside for your pointer.', make: Dust },
+  cascade: { name: 'Cascade', about: 'Words step down the screen at different sizes, with the longest one in a solid block.', make: Cascade },
+  lens: { name: 'Lens', about: 'Words seen through a round lens that swells with the beat.', make: Lens },
+  branch: { name: 'Branch', about: 'One long stem grows with the song, and every word sprouts a twig.', make: Branch },
+  web: { name: 'Web', about: 'A spider spins a web for each line, stopping at every word.', make: Web },
+  poster: { name: 'Poster', about: 'A block of capitals with every line stretched to the same width.', make: Poster },
+  glide: { name: 'Glide', about: 'Short phrases slide through while a band of light crosses them.', make: Glide },
+  satin: { name: 'Satin', about: 'Words wiped in with a long, soft edge.', make: Satin },
+  vinyl: { name: 'Vinyl', about: 'A turning record made of grains, with the words in front. It parts around your pointer.', make: Vinyl },
+  rose: { name: 'Rose', about: 'A rose made of grains, turning on its stem behind the words. It parts around your pointer.', make: Rose },
+};
+
+function readable(hex) { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#14131a' : '#ffffff'; }
+
+export class LyricStage {
+  constructor(root) { this.host = root; this.lines = []; this.o = {}; this.beat = 0; this.pointer = null; this.dt = 0.016; new ResizeObserver(() => this.reset()).observe(root); }
+  options(o) { const was = JSON.stringify(this.o); this.o = { ...this.o, ...o }; if (JSON.stringify(this.o) !== was) { const k = ['style', 'font', 'size', 'position', 'icons']; const old = JSON.parse(was); if (!this.root || k.some((q) => old[q] !== this.o[q])) this.reset(); else this.paint(); } }
+  setLines(lines) { this.lines = (lines || []).map((l, i, a) => ({ ...l, out: Math.min(l.end, i + 1 < a.length ? a[i + 1].start - LEAD : Infinity), ph: null })); this.reset(); }
+  paint() { const r = this.root; if (!r) return; const o = this.o; r.style.setProperty('--text', o.text || '#ffffff'); r.style.setProperty('--accent', o.accent || '#d8ff5e'); r.style.setProperty('--on-accent', readable(o.accent || '#d8ff5e')); r.style.setProperty('--shade', o.shade ?? 0.35); this.shade = o.shade ?? 0.35; }
+  reset() {
+    this.style?.end?.(); this.style = null; this.root?.remove(); this.w = this.host.clientWidth; this.h = this.host.clientHeight; const f = FONTS[this.o.font] || FONTS.bricolage, key = STYLES[this.o.style] ? this.o.style : 'sweep'; if (!this.w || !this.h) { this.root = null; return; }
+    this.unit = Math.min(this.w / 110, this.h / 62) * (this.o.size || 1) * (key === 'terminal' ? 1 : f.k || 1); this.y = anchor[this.o.position] ?? 0.5; this.font = f.css;
+    this.root = el('div', 'ly st-' + key, this.host); this.root.style.setProperty('--u', this.unit); this.root.style.setProperty('--face', f.css); this.paint(); this.style = new STYLES[key].make(this); this.idx = -1;
+  }
+  icon(w) { return this.o.icons === false ? null : iconFor(w.text); }
+  /** 1 while a line is active, easing to 0 in long gaps between lines. */
+  quiet(t, i) { const l = this.lines[i]; return l ? 1 - inOut((t - l.out - 0.4) / 0.6) : 0; }
+  get wantsPointer() { return !!this.style?.wantsPointer; }
+  render(t, dt = 0.016) {
+    if (!this.root) return false; this.dt = dt; this.beat *= Math.exp(-dt * 7);
+    const L = this.lines; let lo = 0, hi = L.length - 1, i = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (L[m].start - LEAD <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+    const show = i >= 0 && t < L[i].out + 1.2; this.root.style.visibility = show ? 'visible' : 'hidden'; if (show) this.style.frame(t, i); return show;
+  }
+}

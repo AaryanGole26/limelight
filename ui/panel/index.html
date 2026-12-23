@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob: mediastream:"><title>Limelight</title>
+<link rel="stylesheet" href="../shared/fonts.css"><link rel="stylesheet" href="../shared/styles.css"><link rel="stylesheet" href="panel.css"></head>
+<body>
+<header class="bar"><span class="brand">Limelight</span></header>
+<aside class="player">
+  <div class="art"><canvas id="cover"></canvas></div>
+  <div class="looks" role="radiogroup" aria-label="Cover look" id="looks"></div>
+  <h1 id="title"></h1><p id="artist"></p>
+  <div class="time"><div class="track"><i id="fill"></i></div><span id="now">0:00</span><span id="len">0:00</span></div>
+  <div class="keys"><button id="prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5.5v13L9 12z"/></svg></button><button id="play" class="big" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playIcon"/></svg></button><button id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5.5v13L15 12z"/></svg></button></div>
+  <div class="status" id="status" role="status"><b></b><span></span><button class="link" hidden></button></div>
+</aside>
+<main>
+  <section class="screen" aria-label="Preview of your screen"><canvas id="glow"></canvas><div id="words"></div><p class="tag" id="tag"></p></section>
+  <nav role="tablist" id="tabs"><button role="tab" data-tab="lyrics">Lyrics</button><button role="tab" data-tab="glow">Edge glow</button><button role="tab" data-tab="app">App</button></nav>
+  <div class="page" id="page"></div>
+</main>
+<script type="module" src="panel.js"></script></body></html>

@@ -1,0 +1,24 @@
+{
+  "name": "limelight",
+  "productName": "Limelight",
+  "version": "0.2.0",
+  "description": "Word-by-word lyrics and a screen-edge glow for Spotify on Windows",
+  "main": "main.js",
+  "author": "Aaryan",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "demo": "electron . --demo",
+    "test": "node --test",
+    "build": "node tools/build.mjs"
+  },
+  "dependencies": {
+    "@coooookies/windows-smtc-monitor": "1.0.12",
+    "koffi": "3.5.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.2"
+  }
+}

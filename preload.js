@@ -1,0 +1,9 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+const IN = ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'beat', 'pointer', 'place'];
+const OUT = ['change', 'transport', 'demo', 'again', 'saver', 'ready', 'open-log', 'beat', 'sound'];
+contextBridge.exposeInMainWorld('limelight', {
+  everything: () => ipcRenderer.invoke('everything'),
+  on: (ch, fn) => { if (IN.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d)); },
+  send: (ch, d) => { if (OUT.includes(ch)) ipcRenderer.send(ch, d); },
+});

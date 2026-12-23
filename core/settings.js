@@ -1,0 +1,89 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULTS = {
+  lyricsOn: true,
+  style: 'sweep',
+  font: 'bricolage',
+  size: 1,
+  position: 'middle',
+  shade: 0.55,
+  icons: true,
+  autoColor: true,
+  textColor: '#ffffff',
+  accentColor: '#d8ff5e',
+  syncOffset: 0,
+  keepOffset: false,
+
+  glowOn: true,
+  glowColor: 'album',       // album | two | custom
+  glowA: '#d8ff5e',
+  glowB: '#5ec8ff',
+  glowMotion: 'beat',       // still | drift | beat | rush
+  thickness: 0.35,
+  spread: 0.5,
+  brightness: 0.85,
+
+  place: 'desktop',          // desktop | saver | top
+  saverWait: 3,              // minutes
+
+  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches
+  displaysOff: [],
+  fps: 60,
+  keepAwake: false,
+  openAtLogin: false,
+  welcomed: false,
+};
+
+const ENUMS = {
+  position: ['top', 'middle', 'bottom'],
+  glowColor: ['album', 'two', 'custom'],
+  glowMotion: ['still', 'drift', 'beat', 'rush'],
+  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches'],
+  fps: [30, 60],
+  place: ['desktop', 'saver', 'top'],
+};
+const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [1, 30] };
+
+/** Keep only known keys with valid values, so a damaged file or a bad message can't break the app. */
+function clean(input) {
+  const out = {};
+  for (const [k, v] of Object.entries(input || {})) {
+    if (!(k in DEFAULTS)) continue;
+    const d = DEFAULTS[k];
+    if (Array.isArray(d)) { if (Array.isArray(v)) out[k] = v.map(String); continue; }
+    if (typeof v !== typeof d) continue;
+    if (ENUMS[k] && !ENUMS[k].includes(v)) continue;
+    if (RANGES[k]) { if (!Number.isFinite(v)) continue; out[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], v)); continue; }
+    if (/Color$|^glow[AB]$/.test(k) && k !== 'autoColor' && k !== 'glowColor' && !/^#[0-9a-f]{6}$/i.test(v)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+class Settings {
+  constructor(dir) {
+    this.file = path.join(dir, 'settings.json');
+    let saved = {};
+    try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { /* first run, or unreadable */ }
+    this.data = { ...DEFAULTS, ...clean(saved) };
+    if (!this.data.keepOffset) this.data.syncOffset = 0;
+  }
+  set(patch) {
+    const ok = clean(patch);
+    Object.assign(this.data, ok);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.save(), 300);
+    return ok;
+  }
+  save() {
+    clearTimeout(this.timer);
+    try {
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.data, null, 2));
+      fs.renameSync(this.file + '.tmp', this.file);
+    } catch { /* read-only disk: keep running with the values in memory */ }
+  }
+}
+module.exports = { Settings, DEFAULTS, clean };
