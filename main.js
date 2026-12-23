@@ -25,7 +25,7 @@ app.commandLine.appendSwitch('disable-component-update');           // no backgr
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) app.quit();
 
-let settings, lyrics, covers, tray, player, floating, dock, panel, listener, worker, blocker = null, quitting = false;
+let settings, lyrics, covers, tray, player, floating, dock, projector, panel, listener, worker, blocker = null, quitting = false;
 const overlays = new Map();
 const head = new Playhead();
 const song = { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' };
@@ -45,12 +45,12 @@ function log(...a) {
 process.on('uncaughtException', (e) => log('error', e && e.stack || e));
 process.on('unhandledRejection', (e) => log('rejection', e && e.stack || e));
 
-const everyone = () => [...overlays.values(), ...arts.values(), player, floating, dock, panel, listener].filter((w) => w && !w.isDestroyed());
+const everyone = () => [...overlays.values(), ...arts.values(), player, floating, dock, projector, panel, listener].filter((w) => w && !w.isDestroyed());
 const send = (w, ch, data) => { if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send(ch, data); };
 const cast = (ch, data) => everyone().forEach((w) => send(w, ch, data));
 const clock = () => ({ pos: head.pos, at: head.at, playing: head.playing });
 const displays = () => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Display ${i + 1}`, main: d.id === main, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) })); };
-const everything = () => ({ settings: settings.data, song, clock: clock(), words, sound, link, wall, displays: displays(), version: app.getVersion(), windows: WIN, demo: song.source === 'demo' });
+const everything = () => ({ settings: settings.data, song, clock: clock(), words, sound, link, wall, displays: displays(), cast: castId, version: app.getVersion(), windows: WIN, demo: song.source === 'demo' });
 
 /* ---------- windows ---------- */
 const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
@@ -93,7 +93,7 @@ function showFloat() {
 }
 /** Real buttons for the desktop view. The overlay lets clicks through, so they need a small window of their own. */
 function showDock(found) {
-  const s = settings.data, main = screen.getPrimaryDisplay(), want = s.places.includes('desktop') && s.deskButtons && song.source !== 'none' && !saver.on && !s.displaysOff.includes(String(main.id));
+  const s = settings.data, main = screen.getPrimaryDisplay(), want = s.places.includes('desktop') && s.deskButtons && song.source !== 'none' && !saver.on && !off(String(main.id));
   if (!want) { if (dock && !dock.isDestroyed() && dock.isVisible()) dock.hide(); return; }
   const a = main.workArea, box = { x: Math.round(a.x + (a.width - 520) / 2), y: a.y + a.height - 226, width: 520, height: 222 };
   if (!dock || dock.isDestroyed()) {
@@ -103,6 +103,21 @@ function showDock(found) {
   if (!dock.ready) return; const b = dock.getBounds(); if (b.x !== box.x || b.y !== box.y) dock.setBounds(box);
   if (!dock.isVisible()) { dock.showInactive(); dock.level = ''; }
   if (dock.level === 'bottom' && found.high.includes(dock.hwnd)) dock.level = ''; level(dock, found.bare ? 'bare' : 'bottom'); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
+}
+/* Projecting: the full-screen player on another screen, whether it is connected by cable or wirelessly. */
+let castId = '';
+const off = (id) => settings.data.displaysOff.includes(id) || id === castId;       // a screen we project to shows nothing else
+function project(id) {
+  const d = id && screen.getAllDisplays().find((x) => String(x.id) === String(id)); const was = projector; projector = null; castId = ''; if (was && !was.isDestroyed()) was.destroy();
+  if (d) {
+    castId = String(d.id); const w = (projector = new BrowserWindow({ ...d.bounds, frame: false, show: false, skipTaskbar: false, title: 'Limelight on ' + (d.label || 'another screen'), backgroundColor: '#0b0a0f', icon: path.join(__dirname, 'assets', 'icon.png'), webPreferences }));
+    w.on('page-title-updated', (e) => e.preventDefault()); w.removeMenu(); lock(w); w.loadURL(page('player') + '?cast'); w.once('ready-to-show', () => { if (w.isDestroyed()) return; w.setBounds(d.bounds); w.showInactive(); w.setFullScreen(true); }); w.on('closed', () => { if (projector === w) { projector = null; castId = ''; syncDisplays(); cast('cast', castId); updateListening(); } }); log('projecting', `${d.size.width} × ${d.size.height}`);
+  }
+  syncDisplays(); cast('cast', castId); updateListening(); awake();
+}
+/** Join or copy the desktop onto a connected screen, the same as Windows' own Win + P. */
+function joinScreens(mode) {
+  try { const set = require('koffi').load('user32.dll').func('int32_t __stdcall SetDisplayConfig(uint32_t a, void *b, uint32_t c, void *d, uint32_t e)'), r = set(0, null, 0, null, 0x80 | (mode === 'copy' ? 2 : 4)); if (r) throw new Error('Windows answered ' + r); } catch (e) { log('screens', e.message || e); cast('notice', 'Windows found no second screen to use'); }
 }
 const handle = (w) => { const h = w.getNativeWindowHandle(); return h.length >= 8 ? Number(h.readBigUInt64LE()) : h.readUInt32LE(); };
 function openOverlay(d) {
@@ -122,8 +137,8 @@ function syncDisplays() {
   arts.clear();                                                  // sizes may have changed: rebuilt by the next check
   for (const [id, w] of overlays) if (!now.has(id) || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); overlays.delete(id); }
   for (const [id, d] of now) {
-    const off = settings.data.displaysOff.includes(id), w = overlays.get(id);
-    if (off) { if (w) { w.destroy(); overlays.delete(id); } } else if (!w) overlays.set(id, openOverlay(d)); else { w.bounds = d.bounds; w.setBounds(d.bounds); }
+    const w = overlays.get(id);
+    if (off(id)) { if (w) { w.destroy(); overlays.delete(id); } } else if (!w) overlays.set(id, openOverlay(d)); else { w.bounds = d.bounds; w.setBounds(d.bounds); }
   }
   cast('displays', displays());
 }
@@ -179,13 +194,13 @@ function dropArts() { let had = false; for (const [id, w] of arts) { arts.delete
 function setWall(ok, note) { if (wall.ok !== ok || wall.note !== note) { wall = { ok, note }; if (!ok) log('wallpaper', note); cast('wall', wall); } }
 /** One window per display, between the wallpaper and the icons, while a song is open. */
 function showArts() {
-  const { places, artOn, displaysOff } = settings.data, want = WIN && places.includes('desktop') && artOn && song.source !== 'none' && !!song.cover;
+  const { places, artOn } = settings.data, want = WIN && places.includes('desktop') && artOn && song.source !== 'none' && !!song.cover;
   if (!want) { if (arts.size) dropArts(); return; }
   if (Date.now() < wallRetry) return;
   const now = new Map(screen.getAllDisplays().map((d) => [String(d.id), d]));
-  for (const [id, w] of arts) if (!now.has(id) || displaysOff.includes(id) || w.isDestroyed()) { arts.delete(id); if (!w.isDestroyed()) w.destroy(); }
+  for (const [id, w] of arts) if (!now.has(id) || off(id) || w.isDestroyed()) { arts.delete(id); if (!w.isDestroyed()) w.destroy(); }
   for (const [id, d] of now) {
-    if (displaysOff.includes(id) || arts.has(id)) continue;
+    if (off(id) || arts.has(id)) continue;
     const w = new BrowserWindow({ x: -20000, y: 0, width: d.bounds.width, height: d.bounds.height, frame: false, focusable: false, skipTaskbar: true, resizable: false, thickFrame: false, hasShadow: false, show: false, enableLargerThanScreen: true, title: 'Limelight wallpaper', backgroundColor: '#0b0a0f', webPreferences });
     w.displayId = id; w.told = ''; arts.set(id, w); w.removeMenu(); lock(w); w.loadURL(page('wall'));
     w.on('closed', () => { if (arts.get(id) === w) { arts.delete(id); wallRetry = Date.now() + 3000; } });   // Explorer restarted: try again shortly
@@ -212,7 +227,7 @@ function openListener() {
 /** The sound listener only runs while something needs the beat. */
 function updateListening() {
   if (!listener || listener.isDestroyed()) return;
-  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && (settings.data.glowMotion === 'beat' || settings.data.lyricsOn || settings.data.artOn);
+  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && (settings.data.glowMotion === 'beat' || settings.data.lyricsOn || settings.data.artOn || !!player || !!projector);
   const mode = song.source === 'demo' ? 'pretend' : 'pc';
   listener.webContents.executeJavaScript(`window.listen && window.listen(${want}, ${JSON.stringify(mode)})`, true).catch(() => {});
 }
@@ -340,6 +355,7 @@ function menu() {
     ...(pins.length ? [{ label: 'Pinned styles', enabled: false }, ...pins.map(item), { type: 'separator' }] : []),
 
     { label: 'Lyrics 0.1 s earlier', click: () => change({ syncOffset: Math.round((settings.data.syncOffset + 0.1) * 10) / 10 }) }, { label: 'Lyrics 0.1 s later', click: () => change({ syncOffset: Math.round((settings.data.syncOffset - 0.1) * 10) / 10 }) }, { type: 'separator' },
+    { label: 'Project to', submenu: [...screen.getAllDisplays().map((d) => ({ label: d.label || `Display ${d.size.width} × ${d.size.height}`, type: 'checkbox', checked: String(d.id) === castId, click: () => project(String(d.id) === castId ? '' : String(d.id)) })), { type: 'separator' }, { label: 'Find a wireless screen…', click: () => shell.openExternal('ms-settings-connectabledevices:devicediscovery').catch(() => {}) }] },
     { label: 'Full-screen player', click: openPlayer }, { label: 'Open Limelight', click: openPanel }, { label: 'Quit Limelight', click: () => app.quit() },
   ]));
 }
@@ -349,6 +365,8 @@ ipcMain.on('transport', (_e, n) => { if (typeof n === 'string' && /^(toggle|next
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
 ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
 ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values(), dock]) if (w && !w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
+ipcMain.on('cast', (_e, id) => project(typeof id === 'string' ? id : ''));
+ipcMain.on('cast-mode', (_e, m) => joinScreens(m)); ipcMain.on('cast-find', () => { if (WIN) shell.openExternal('ms-settings-connectabledevices:devicediscovery').catch((e) => { log('screens', e.message); cast('notice', 'Press Windows + K to find wireless screens'); }); });
 ipcMain.on('panel', () => { saver.stop(); player?.close(); openPanel(); showOverlays(); });
 ipcMain.on('saver-off', () => { if (saver.on) { saver.stop(); showOverlays(); } });
 ipcMain.on('saver-busy', () => { saverBusy = Date.now(); });
@@ -357,7 +375,7 @@ let floatFrom = null; ipcMain.on('float-move', (_e, m) => { if (!floating || flo
 ipcMain.on('saver', () => { if (settings.data.places.includes('saver') && (head.playing || settings.data.saverAny)) { saver.start(Date.now()); showOverlays(); } });
 ipcMain.on('again', () => findWords());
 ipcMain.on('open-log', () => shell.showItemInFolder(logFile));
-ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, floating, panel]) send(w, 'beat', b); });
+ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, floating, projector, panel]) send(w, 'beat', b); });
 ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note) { sound = s; log('sound', s.ok, s.note); cast('sound', sound); } });
 
 app.on('second-instance', openPanel);
@@ -386,6 +404,9 @@ app.whenReady().then(() => {
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => { if (listener && !listener.isDestroyed() && req.frame && req.frame === listener.webContents.mainFrame) cb({ video: req.frame, audio: 'loopback' }); else cb(null); });
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'assets', WIN ? 'icon.ico' : 'tray.png'))); tray.on('click', openPanel); menu();
   openListener(); syncDisplays();
+  screen.on('display-added', (_e, d) => { if (settings.data.castAuto && !projector) setTimeout(() => { if (!projector && screen.getAllDisplays().some((x) => x.id === d.id) && d.id !== screen.getPrimaryDisplay().id) project(String(d.id)); }, 1500); });
+  screen.on('display-removed', (_e, d) => { if (String(d.id) === castId) project(''); });
+  screen.on('display-metrics-changed', (_e, d) => { if (String(d.id) === castId && projector && !projector.isDestroyed()) projector.setBounds(d.bounds); });
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(ev, () => { clearTimeout(syncDisplays.t); syncDisplays.t = setTimeout(syncDisplays, 400); });
   if (!globalShortcut.register('Control+Alt+L', () => { const on = settings.data.lyricsOn || settings.data.glowOn; change({ lyricsOn: !on, glowOn: !on }); })) log('shortcut taken');
   setInterval(() => { // pointer position, only for the style that reacts to it

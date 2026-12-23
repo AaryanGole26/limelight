@@ -1,7 +1,7 @@
 // The song, its buttons and the quick switches, shared by the player, the floating player, the desktop and the screensaver.
 import { button, transport, seekbar, mmss } from './icons-ui.js';
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-export const LOOK_NAMES = { original: 'Original', halftone: 'Halftone', letters: 'Letters', mosaic: 'Mosaic', lamps: 'Lamps', stitches: 'Stitches' }, MOVE_NAMES = { still: 'Still', drift: 'Drift', beat: 'Beat', rush: 'Rush' };
+export const LOOK_NAMES = { original: 'Original', halftone: 'Halftone', letters: 'Letters', mosaic: 'Mosaic', lamps: 'Lamps', stitches: 'Stitches', tv: 'Television', deck: 'Turntable', tape: 'Cassette', halo: 'Halo', horizon: 'Horizon' }, MOVE_NAMES = { still: 'Still', drift: 'Drift', beat: 'Beat', rush: 'Rush' };
 export const PLACES = [['desktop', 'desk', 'On the desktop'], ['saver', 'saver', 'As the screensaver'], ['top', 'top', 'Over apps']];
 /** Buttons that choose where Limelight shows. Any mix is allowed. */
 export function placeButtons(s) {
@@ -14,12 +14,12 @@ export function hud(host, s, { looks = false, keep = () => {} } = {}) {
   $.keys = make('div', { className: 'keys' }); $.quick = make('div', { className: 'tools' }); $.said = make('span', { className: 'said' }); $.said.setAttribute('role', 'status'); let quiet;
   const say = (t) => { $.said.textContent = t; $.said.classList.add('up'); clearTimeout(quiet); quiet = setTimeout(() => $.said.classList.remove('up'), 1400); }, next = (names, v) => { const k = Object.keys(names); return k[(k.indexOf(v) + 1) % k.length]; };
   const row = []; let tabs = [];
-  if (looks) { tabs = Object.entries(LOOK_NAMES).map(([v, n]) => { const b = make('button', { className: 't', textContent: n, onclick: () => set({ coverLook: v }) }); b.setAttribute('role', 'radio'); b.dataset.v = v; return b; }); row.push(...tabs, make('hr')); }
+  if (looks) { tabs = Object.entries(LOOK_NAMES).map(([v, n]) => { const b = make('button', { className: 't', textContent: n, onclick: () => set({ coverLook: v }) }); b.setAttribute('role', 'radio'); b.dataset.v = v; return b; }); $.looks = make('div', { className: 'tools looks' }, ...tabs); }
   else row.push(button('palette', 'Change the cover look', () => { const v = next(LOOK_NAMES, s.settings.coverLook); set({ coverLook: v }); say(LOOK_NAMES[v]); }));
   row.push(button('wave', 'Change how the light moves', () => { const v = next(MOVE_NAMES, s.settings.glowMotion); set({ glowMotion: v, glowOn: true }); say(`Light: ${MOVE_NAMES[v]}`); }));
   const flip = (icon, label, key) => { const b = button(icon, label, () => set({ [key]: !s.settings[key] })); b.dataset.k = key; return b; }, flips = looks ? [flip('words', 'Lyrics', 'playerLyrics'), flip('light', 'Edge glow', 'glowOn'), flip('clock', 'Clock', 'playerClock')] : [flip('words', 'Lyrics', keep.words || 'lyricsOn'), flip('light', 'Edge glow', 'glowOn')];
   const where = placeButtons(s); row.push(...flips, make('hr'), ...where.all, make('hr'), button('tune', 'Open Limelight', () => limelight.send('panel')));
-  $.quick.append(...row); host.append($.title, $.artist, make('div', { className: 'time' }, $.now, $.bar, $.len), $.keys, $.quick, $.said);
+  $.quick.append(...row); host.append($.title, $.artist, make('div', { className: 'time' }, $.now, $.bar, $.len), $.keys, ...($.looks ? [$.looks] : []), $.quick, $.said);
   const setKeys = transport($.keys), held = seekbar($.bar, s);
   return {
     sync() { $.title.textContent = s.song.title || 'Nothing playing'; $.artist.textContent = s.song.artist || 'Play a song in Spotify, Apple Music or YouTube Music'; $.len.textContent = s.song.duration ? mmss(s.song.duration) : ''; setKeys(s); for (const b of tabs) b.setAttribute('aria-checked', b.dataset.v === s.settings.coverLook); for (const b of flips) b.setAttribute('aria-pressed', !!s.settings[b.dataset.k]); where.sync(); },

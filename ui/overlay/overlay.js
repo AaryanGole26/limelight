@@ -1,6 +1,6 @@
 import { connect } from '../shared/live.js';
 import { Glow } from '../shared/glow.js';
-import { MotionArt } from '../shared/motion.js';
+import { Art } from '../shared/art.js';
 import { LyricStage } from '../shared/styles.js';
 import { hud, fitWords } from '../shared/hud.js';
 
@@ -19,9 +19,9 @@ const s = await connect((k, v) => {
 const $ = (q) => document.querySelector(q);
 const backdrop = () => {
   if (!place.saver) return; const moving = s.settings.artOn && !!s.song.cover; $('#art').style.display = moving ? 'block' : 'none';
-  if (moving) { try { art ??= new MotionArt($('#art')); art.set(s.song.cover); } catch (e) { console.error('cover unavailable: ' + e.message); } } else $('#back i').style.backgroundImage = s.song.cover ? `url("${s.song.cover}")` : '';
+  if (moving) { try { art ??= new Art($('#art')); art.set(s.song.cover); } catch (e) { console.error('cover unavailable: ' + e.message); } } else $('#back i').style.backgroundImage = s.song.cover ? `url("${s.song.cover}")` : '';
 };
-const tick = () => { const song = s.song.source !== 'none', on = place.saver && (s.settings.clock || !song), root = document.documentElement.classList; root.toggle('sing', song && s.settings.lyricsOn && s.words.status !== 'ad'); root.toggle('docked', !place.saver && s.settings.deskButtons && s.settings.position === 'bottom' && s.settings.places.includes('desktop')); root.toggle('room', s.settings.clock && (place.saver || !s.settings.places.some((p) => p !== 'saver'))); document.documentElement.classList.toggle('clock', on); if (!on) return; const d = new Date(); $('#clock span').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('#clock b').textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); };
+const tick = () => { const song = s.song.source !== 'none', on = place.saver && (s.settings.clock || !song), root = document.documentElement.classList; root.toggle('sing', song && s.settings.lyricsOn && s.words.status !== 'ad'); root.toggle('beside', s.beside() && s.settings.artOn && s.settings.lyricsOn && !!s.song.cover && (place.saver || s.settings.places.includes('desktop'))); root.toggle('docked', !place.saver && s.settings.deskButtons && s.settings.position === 'bottom' && s.settings.places.includes('desktop')); root.toggle('room', s.settings.clock && (place.saver || !s.settings.places.some((p) => p !== 'saver'))); document.documentElement.classList.toggle('clock', on); if (!on) return; const d = new Date(); $('#clock span').textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); $('#clock b').textContent = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).replace(/\s?[ap]\.?m\.?/i, ''); };
 setInterval(tick, 1000);
 /* Any movement closes the screensaver at once, unless its buttons are wanted: then the mouse brings them up and a click beside them closes it. */
 let box = null, from = null, since = 0, rest = 0; const root = document.documentElement, leave = () => limelight.send('saver-off');
@@ -43,7 +43,7 @@ function draw(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const on = s.song.source !== 'none', playing = s.clock.playing;
   glow?.render(dt, { ...s.glowState(), on: (on || place.saver) && o.glowOn, brightness: o.brightness * (playing ? 1 : 0.45), motion: playing ? o.glowMotion : 'still' });
-  if (place.saver && box && root.classList.contains('stir')) box.tick(); if (place.saver && o.artOn && s.song.cover) art?.render(dt, s.artState());
+  if (place.saver && box && root.classList.contains('stir')) box.tick(); if (place.saver && o.artOn && s.song.cover) art?.render(dt, { ...s.artState(), side: s.beside() && o.lyricsOn ? 1 : 0, low: o.clock ? 1 : 0 });
   document.getElementById('words').style.opacity = on && o.lyricsOn ? 1 : 0;   // not visibility: the words set their own
   if (on && o.lyricsOn) stage.say(place.saver ? s.lyricNote() : ''); if (on && o.lyricsOn) stage.render(s.position() + o.syncOffset, dt);
   idle = playing && on && (o.glowOn || o.lyricsOn) ? 0 : idle + dt;

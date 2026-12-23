@@ -43,12 +43,13 @@ const DEFAULTS = {
   saverWait: 3,              // minutes
   saverOwn: true,            // pause Windows' own screensaver meanwhile
   saverAny: false,           // also without music
+  castAuto: false,           // send the player to a screen as soon as one is connected
   playerLyrics: true,
   playerClock: false,
   videos: false,
 
   players: ['spotify', 'apple', 'youtube', 'browser'],
-  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches
+  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches | tv | deck | tape | halo | horizon
   displaysOff: [],
   fps: 60,
   keepAwake: false,
@@ -60,7 +61,7 @@ const ENUMS = {
   position: ['top', 'middle', 'bottom'],
   glowColor: ['album', 'two', 'custom'],
   glowMotion: ['still', 'drift', 'beat', 'rush'],
-  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches'],
+  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'tv', 'deck', 'tape', 'halo', 'horizon'],
   fps: [30, 60],
   iconLook: ['simple', 'emoji'],
 };

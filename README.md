@@ -2,6 +2,7 @@
 
 Moving album art, word-by-word lyrics and a light around the edge of your screen, for Spotify, Apple Music and YouTube Music on Windows 10 and 11 (64-bit).
 
+![The Television scene with lyrics](docs/television.png)
 ![The floating player](docs/floating-player.png)
 
 ## Run it
@@ -13,9 +14,18 @@ Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (
 - **Desktop** has its own play and skip buttons above the taskbar. **Over apps** adds a floating player that you can drag and resize; double-click it for full screen.
 - The screensaver closes at the first mouse movement or key.
 - The moving cover sits behind your desktop icons while a song is open. Turn it off under **Cover**, or from the tray.
+- **Cover** has eleven looks. Six are flat (original, halftone, letters, mosaic, lamps, stitches). Five are 3D scenes: a **Television** that plays the cover on its tube, a **Turntable**, a **Cassette**, a **Halo** of sound bars round the cover, and **Horizon**, a landscape drawn from the music. If the graphics card can't draw 3D, the flat cover is shown instead.
+- **Settings → Project to another screen** sends the full-screen player to a TV, projector or second monitor (see below).
 - Click the small cover (bottom left) for the full-screen player. Esc closes it; the arrow keys jump 15 seconds.
 - Closing the window leaves Limelight in the tray. Right-click the tray icon to quit.
 - "Try the demo" plays a pretend song, so you can test it without a player.
+
+## Project to another screen
+1. **HDMI, DisplayPort or USB-C:** plug it in. If the screen only mirrors your PC, press **Extend to a plugged-in screen**.
+2. **Wireless:** press **Find a wireless screen** and pick it in the Windows Cast panel. This works with Miracast screens. Chromecast and AirPlay use other systems and won't be listed.
+3. The screen then appears in the list with a **Project** button. **Stop**, Esc on that screen, the tray menu, or unplugging it ends it.
+
+Turn on **Project as soon as a screen connects** to skip step 3.
 
 ## Change it
 Needs Node.js 22.12 or newer.
@@ -38,7 +48,9 @@ Needs Node.js 22.12 or newer.
 | Edge glow | `ui/shared/glow.js` |
 | Emoji beside words | `ui/shared/icons.js` |
 | Real places and their maps | `tools/data/places.txt`, `ui/shared/map.js`, `core/tiles.js` |
-| Moving cover and its looks | `ui/shared/motion.js` |
+| Moving cover and its flat looks | `ui/shared/motion.js` |
+| 3D scenes | `ui/shared/scenes.js` |
+| Switching between flat looks and scenes | `ui/shared/art.js` |
 | Placing the cover behind the icons | `core/wallpaper.js` |
 | Sharper covers | `core/cover.js` |
 | Song buttons and quick switches | `ui/shared/hud.js`, `ui/dock/` |
@@ -53,7 +65,7 @@ Song title, artist, album and length go to lrclib.net to find lyrics, and artist
 Settings, saved lyrics, covers and the log are in `%APPDATA%\limelight`.
 
 ## Credits
-Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi and Phosphor Icons (MIT), and MapLibre GL JS (BSD). Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. City positions: GeoNames (CC BY 4.0). Fonts are under the SIL Open Font License; the licences are in `assets/fonts`.
+Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi, three.js and Phosphor Icons (MIT), and MapLibre GL JS (BSD). Maps: OpenFreeMap © OpenMapTiles, data from OpenStreetMap. City positions: GeoNames (CC BY 4.0). Fonts are under the SIL Open Font License; the licences are in `assets/fonts`.
 
 MIT licence. Everything it is built with is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 

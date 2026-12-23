@@ -9,13 +9,17 @@ export function bright(hex, want = 0.62) {
 }
 export async function connect(onChange) {
   const s = await limelight.everything(); s.beats = []; s.level = 0; s.levelAt = 0; s.startedAt = performance.now(); let was = s.song.key + s.clock.playing;
-  for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'wall']) limelight.on(k, (d) => { s[k] = d; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });
-  limelight.on('beat', (b) => { s.level = b.level; s.levelAt = performance.now(); if (b.beat) { s.beats.push({ at: performance.now(), strength: b.beat }); if (s.beats.length > 4) s.beats.shift(); onChange('beat', b.beat); } });
+  for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'wall', 'cast']) limelight.on(k, (d) => { s[k] = d; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });
+  s.bands = new Array(32).fill(0); limelight.on('beat', (b) => { if (b.bands) { s.bands = b.bands.map((x) => x / 255); s.bandsAt = performance.now(); } s.level = b.level; s.levelAt = performance.now(); if (b.beat) { s.beats.push({ at: performance.now(), strength: b.beat }); if (s.beats.length > 4) s.beats.shift(); onChange('beat', b.beat); } });
   s.position = () => s.clock.pos + (s.clock.playing ? (Date.now() - s.clock.at) / 1000 : 0);
   s.colors = () => s.song.palette || NEUTRAL;
   s.glowColors = () => { const { glowColor: m, glowA: a, glowB: b } = s.settings; return m === 'album' ? s.colors() : m === 'two' ? [a, b, a] : [a, a, a]; };
   s.glowState = () => { const o = s.settings, now = performance.now(), live = s.levelAt && now - s.levelAt < 1500; return { two: o.glowColor === 'two', share: o.glowShare, since: (now - s.startedAt) / 1000, colors: s.glowColors(), motion: o.glowMotion, thickness: o.thickness, spread: o.spread, brightness: o.brightness, level: live ? s.level : 0, beats: s.beats.map((x) => ({ age: (now - x.at) / 1000, strength: x.strength })) }; };
-  s.artState = () => { const o = s.settings, live = s.levelAt && performance.now() - s.levelAt < 1500; return { playing: s.clock.playing, look: o.coverLook, amount: o.artMove * 2.3, level: live ? s.level : 0, dim: 1 - o.artDim }; };
+  s.artState = () => { const o = s.settings, live = s.levelAt && performance.now() - s.levelAt < 1500; return { playing: s.clock.playing, look: o.coverLook, amount: o.artMove * 2.3, level: live ? s.level : 0, dim: 1 - o.artDim, awake: s.song.source !== 'none', bands: s.spectrum(), progress: s.song.duration ? s.position() / s.song.duration : 0, title: s.song.title, artist: s.song.artist, colors: s.colors() }; };
+  /** The sound's spectrum, or a gentle wave when the PC's sound can't be heard. */
+  s.spectrum = () => { const now = performance.now(); if (s.bandsAt && now - s.bandsAt < 1500) return s.bands; const t = now / 1000; return s.bands.map((_, i) => 0.16 + 0.12 * Math.sin(t * 1.7 + i * 0.42) + 0.08 * Math.sin(t * 2.9 - i * 0.77)); };
+  /** Whether lyrics should stand beside the scene's object instead of on top of it. */
+  s.beside = () => ['tv', 'deck', 'tape', 'halo'].includes(s.settings.coverLook);
   let asked = performance.now(); limelight.on('words', (w) => { if (w.status === 'searching') asked = performance.now(); });
   s.lyricNote = () => s.song.source === 'none' ? '' : ({ searching: performance.now() - asked > 1800 ? 'Looking for lyrics' : '', none: 'No synced lyrics for this song', unsynced: 'No synced lyrics for this song', instrumental: 'Instrumental', offline: 'Can’t reach the lyrics service' }[s.words.status] || '');
   s.lyricLook = () => { const o = s.settings; return { style: o.style, font: o.font, size: o.size, position: o.position, icons: o.icons, maps: o.maps, shade: o.shade, iconLook: o.iconLook, second: o.autoColor ? '' : o.secondColor, title: s.song.title, artist: s.song.artist, cover: s.song.cover, text: o.autoColor ? '#ffffff' : o.textColor, accent: o.autoColor ? bright(s.colors()[0], 0.5) : o.accentColor }; };
