@@ -25,7 +25,7 @@ class Press {
     const t = this.now(), w = this.api.under(), ours = this.mine(w.hwnd);
     this.later(() => {
       if (this.heard >= t - 40) return;                          // it arrived normally
-      if (ours || DESKTOP.has(w.cls)) { this.deliver(x, y); this.log('desktop press', `rescued, taken by ${ours ? 'our own window' : w.cls}`); return; }
+      if (ours || DESKTOP.has(w.cls)) { this.deliver(x, y); this.log('desktop press', `rescued, taken by ${ours || w.cls}`); return; }
       if (this.told !== w.cls) { this.told = w.cls; this.log('desktop press', `belongs to another window: ${w.cls}`); }   // an app is in front: leave it alone
     }, 110);
   }

@@ -13,9 +13,12 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - run: choco install nsis -y --no-progress
+      - run: npm run installer
+      - run: Copy-Item dist/Limelight*Setup*.exe Limelight-Setup.exe
       - run: Compress-Archive dist/Limelight-win32-x64 Limelight-windows.zip
       - uses: actions/upload-artifact@v4
-        with: { name: Limelight-windows, path: Limelight-windows.zip }
+        with: { name: Limelight-windows, path: "Limelight-windows.zip\nLimelight-Setup.exe" }
       - if: startsWith(github.ref, 'refs/tags/v')
-        run: gh release create "$env:GITHUB_REF_NAME" Limelight-windows.zip --generate-notes
+        run: gh release create "$env:GITHUB_REF_NAME" Limelight-Setup.exe Limelight-windows.zip --generate-notes
         env: { GH_TOKEN: '${{ github.token }}' }

@@ -6,7 +6,9 @@ Moving album art, word-by-word lyrics and a light around the edge of your screen
 ![The floating player](docs/floating-player.png)
 
 ## Run it
-Unzip the folder anywhere, open it and run `Limelight.exe`. Windows may warn that the app is from an unknown publisher, because it isn't signed.
+Run `Limelight Setup` and follow it. It installs for your account only, so it doesn't ask for an administrator, and running a newer one updates Limelight and keeps your settings. To remove it, use **Settings → Apps** in Windows. Windows may warn that the app is from an unknown publisher, because it isn't signed.
+
+Prefer no installer? Unzip the folder anywhere, open it and run `Limelight.exe`.
 Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (installed from the browser, a desktop app, or a tab). No sign-in is needed: Limelight reads what the player tells Windows. With several playing, the one that started last is shown. Switch players off under **Settings → Players**. Music sites in a browser tab work too; ordinary videos are skipped unless **YouTube videos** is on. To tell them apart, Limelight reads browser window titles on this PC. They are not sent anywhere.
 
 - **Ctrl + Alt + L** hides or shows everything.
@@ -35,6 +37,8 @@ Needs Node.js 22.12 or newer.
     npm start          (or: npm run demo)
     npm test
     npm run build      (writes dist/Limelight-win32-x64)
+
+To make the setup file as well, install [NSIS](https://nsis.sourceforge.io) and run `npm run installer` after `npm run build`. It lands in `dist`.
 
 | Part | File |
 |---|---|

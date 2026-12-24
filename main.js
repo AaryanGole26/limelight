@@ -23,7 +23,7 @@ if (process.env.LIMELIGHT_DATA) app.setPath('userData', process.env.LIMELIGHT_DA
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('disable-component-update');           // no background downloads
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock() || process.argv.includes('--quit')) app.exit();   // --quit: Setup asks the running copy to close
 
 let settings, lyrics, covers, tray, player, floating, dock, projector, panel, listener, worker, blocker = null, quitting = false;
 const overlays = new Map();
@@ -109,7 +109,8 @@ let press = null;
 function watchPresses() {
   if (!WIN) return; let api; try { api = require('./core/press').connect(require('koffi')); } catch (e) { log('desktop press', e.message || e); return; }
   const ready = () => dock && !dock.isDestroyed() && dock.ready && dock.isVisible() && !saver.on; const { Press } = require('./core/press');
-  press = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready() ? dock.getBounds() : null), mine: (h) => [dock, ...overlays.values(), ...arts.values()].some((w) => w && !w.isDestroyed() && (w.hwnd ||= handle(w)) === h), deliver: (x, y) => send(dock, 'press', { x, y }) });
+  press = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready() ? dock.getBounds() : null), mine: (h) => { const w = [dock, ...overlays.values(), ...arts.values()].find((x) => x && !x.isDestroyed() && (x.hwnd ||= handle(x)) === h); if (!w) return ''; if (w !== dock) { w.setIgnoreMouseEvents(false); w.setIgnoreMouseEvents(true); } return w.getTitle(); },   // the lyrics must let clicks through: say so again if they caught one
+    deliver: (x, y) => send(dock, 'press', { x, y }) });
   const go = () => { let wait = 400; try { wait = press.look(); } catch (e) { log('desktop press', e.message || e); return; } setTimeout(go, wait); }; go();
 }
 ipcMain.on('touch', () => press?.hear());
@@ -400,7 +401,7 @@ ipcMain.on('open-log', () => shell.showItemInFolder(logFile));
 ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, floating, projector, panel]) send(w, 'beat', b); });
 ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note) { sound = s; log('sound', s.ok, s.note); cast('sound', sound); } });
 
-app.on('second-instance', openPanel);
+app.on('second-instance', (_e, argv) => { if (argv.includes('--quit')) app.quit(); else openPanel(); });
 app.on('window-all-closed', () => { /* stays in the tray */ });
 app.on('before-quit', () => { quitting = true; dropArts(); try { winSaver?.hold(false); } catch { /* closing anyway */ } remote.stop(); settings?.save(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -408,7 +409,7 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 app.whenReady().then(() => {
   const dir = app.getPath('userData'); fs.mkdirSync(dir, { recursive: true }); logFile = path.join(dir, 'limelight.log');
   log('start', app.getVersion(), process.platform, require('os').release());
-  settings = new Settings(dir);
+  settings = new Settings(dir); if (app.isPackaged && settings.data.openAtLogin) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });   // the folder may have changed
   covers = new Covers({ dir: path.join(dir, 'covers'), fetch: (u, o) => net.fetch(u, o), tiny, country: app.getLocaleCountryCode() || 'US' });
   lyrics = new Lyrics({ dir: path.join(dir, 'lyrics'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o) });
   const tiles = new (require('./core/tiles').Tiles)({ dir: path.join(dir, 'maps'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o), log });
