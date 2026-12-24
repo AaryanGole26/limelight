@@ -20,13 +20,13 @@ VIAddVersionKey FileDescription "Limelight Setup"
 VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey ProductVersion "${VERSION}"
 
-!define MUI_ICON "${ROOT}/assets/icon.ico"
-!define MUI_UNICON "${ROOT}/assets/icon.ico"
+!define MUI_ICON "${ROOT}\assets\icon.ico"
+!define MUI_UNICON "${ROOT}\assets\icon.ico"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
-!define MUI_HEADERIMAGE_BITMAP "${ROOT}/tools/installer/head.bmp"
-!define MUI_HEADERIMAGE_UNBITMAP "${ROOT}/tools/installer/head.bmp"
-!define MUI_WELCOMEFINISHPAGE_BITMAP "${ROOT}/tools/installer/side.bmp"
+!define MUI_HEADERIMAGE_BITMAP "${ROOT}\tools\installer\head.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "${ROOT}\tools\installer\head.bmp"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${ROOT}\tools\installer\side.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Limelight ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "Lyrics, light and moving covers for whatever you're playing.$\r$\n$\r$\nIf Limelight is open, Setup closes it first. Your settings, saved lyrics and covers are kept.$\r$\n$\r$\nChoose Next to continue."
 !define MUI_FINISHPAGE_TITLE "Limelight is ready"
@@ -75,7 +75,7 @@ Section "Limelight"
   SetOutPath "$INSTDIR"
   DetailPrint "Copying files"
   SetDetailsPrint none
-  File /r "${SRC}/*.*"
+  File /r "${SRC}\*.*"
   SetDetailsPrint both
   WriteUninstaller "$INSTDIR\Uninstall Limelight.exe"
   CreateShortcut "$SMPROGRAMS\Limelight.lnk" "$INSTDIR\Limelight.exe"
