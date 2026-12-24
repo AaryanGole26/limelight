@@ -75,4 +75,4 @@ Lyrics from LRCLIB. Built with Electron, windows-smtc-monitor, koffi, three.js a
 
 MIT licence. Everything it is built with is listed in [THIRD-PARTY.md](THIRD-PARTY.md).
 
-Limelight by Snib.bits. It is not connected to Spotify, Apple, Google, Verci or Lumn.
+Limelight by Aaryan Gole (Snib.bits). It is not connected to Spotify, Apple or Google.
