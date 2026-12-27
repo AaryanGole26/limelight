@@ -20,15 +20,24 @@ const TIME = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
 const WORD_TIME = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>/g;
 const secs = (m, s, f) => +m * 60 + +s + (f ? +f / 10 ** f.length : 0);
 
-/** CJK text has no spaces, so it is split into short runs instead of words. */
+// Chinese, Japanese, Thai, Lao, Khmer and Burmese are written without spaces. Their words are found with a dictionary.
+const SPACELESS = /[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+const tongue = (s) => (/[\u3040-\u30ff]/.test(s) ? 'ja' : /[\u0e00-\u0e7f]/.test(s) ? 'th' : /[\u0e80-\u0eff]/.test(s) ? 'lo' : /[\u1000-\u109f]/.test(s) ? 'my' : /[\u1780-\u17ff]/.test(s) ? 'km' : 'zh');
+const cutters = {};
+function dictionaryWords(chunk, lang) {
+  const cut = (cutters[lang] ??= new Intl.Segmenter(lang, { granularity: 'word' })), out = [];
+  for (const { segment: s, isWordLike } of cut.segment(chunk)) {
+    const last = out.at(-1), n = last ? graphemes(last).length : 0;
+    // Marks stay with the word before them, and so do the short endings of Japanese and lone characters.
+    if (last && (!isWordLike || (lang === 'ja' && /^[\u3040-\u309f]{1,2}$/.test(s) && n < 5) || (lang === 'zh' && n === 1 && graphemes(s).length === 1))) out[out.length - 1] += s; else out.push(s);
+  }
+  return out.flatMap((s) => { const g = graphemes(s); if (g.length <= 8) return [s]; const half = Math.ceil(g.length / 2); return [g.slice(0, half).join(''), g.slice(half).join('')]; });
+}
 function splitWords(text) {
-  const out = [];
+  const out = [], lang = tongue(text);
   for (const chunk of text.trim().split(/\s+/)) {
     if (!chunk) continue;
-    if (/[\u3040-\u30ff\u3400-\u9fff]/.test(chunk)) {
-      const g = graphemes(chunk);
-      for (let i = 0; i < g.length; i += 2) out.push({ text: g.slice(i, i + 2).join(''), glue: i + 2 < g.length });
-    } else out.push({ text: chunk, glue: false });
+    if (SPACELESS.test(chunk)) { const w = dictionaryWords(chunk, lang); w.forEach((s, i) => out.push({ text: s, glue: i + 1 < w.length })); } else out.push({ text: chunk, glue: false });
   }
   return out;
 }
@@ -74,12 +83,13 @@ function parseLRC(lrc) {
       words = [];
       marks.forEach((m, k) => {
         const from = m.index + m[0].length;
-        const text = r.body.slice(from, k + 1 < marks.length ? marks[k + 1].index : undefined).trim();
+        const part = r.body.slice(from, k + 1 < marks.length ? marks[k + 1].index : undefined), text = part.trim();
+        if (/^\s/.test(part) && words.length) words.at(-1).glue = false;
         const s = secs(m[1], m[2], m[3]) + shift;
         const e = k + 1 < marks.length ? secs(marks[k + 1][1], marks[k + 1][2], marks[k + 1][3]) + shift : Math.min(next, s + 0.8);
-        if (text) words.push({ text, glue: false, start: s, end: Math.max(s + 0.05, e) });
+        if (text) words.push({ text, glue: !/\s$/.test(part) && k + 1 < marks.length, start: s, end: Math.max(s + 0.05, e) });
       });
-      if (words.length) wordLevel = true;
+      if (words.length) { wordLevel = true; words.at(-1).glue = false; if (!SPACELESS.test(r.body) && !/\S\s+\S/.test(r.body.replace(WORD_TIME, ''))) for (const w of words) w.glue = false; }
     } else words = estimateWords(r.body, start, next);
     const text = r.body.replace(WORD_TIME, '').replace(/\s+/g, ' ').trim();
     if (!text || /^[♪♫\s.…-]+$/.test(text)) return;           // instrumental markers

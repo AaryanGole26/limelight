@@ -12,10 +12,12 @@ const DEFAULTS = {
   icons: true,
   maps: true,                // real maps in the Route style
   iconLook: 'simple',        // simple | emoji
+  caps: false,               // all capitals
   autoColor: true,
   textColor: '#ffffff',
   accentColor: '#d8ff5e',
   secondColor: '#b9b4c6',
+  ownInk: true,              // looks made for certain colours, such as the orange LED sign, keep them
   pins: ['sweep', 'cascade', 'lens', 'rose'],
   syncOffset: 0,
   keepOffset: false,
@@ -25,7 +27,7 @@ const DEFAULTS = {
   glowA: '#d8ff5e',
   glowB: '#5ec8ff',
   glowShare: 0.6,            // how much of a two-colour glow the first colour takes
-  glowMotion: 'beat',       // still | drift | beat | rush | spectrum | chase | breathe | neon | aurora | fire | stage | sparkle | runway
+  glowMotion: 'beat',       // still | beat | rush | spectrum | chase | breathe | neon | aurora | fire | stage | sparkle | runway | ribbon
   thickness: 0.35,
   spread: 0.5,
   brightness: 0.85,
@@ -34,6 +36,16 @@ const DEFAULTS = {
   artMove: 0.7,
   artDim: 0.12,
   clock: true,
+  clockFont: 'same',         // same (as the lyrics) or any font
+  clockLook: 'glass',        // glass | plain | outline | colour
+  clockSize: 1,
+  clockWeight: 640,
+  clockPlace: 'top',         // top | left | right
+  clockHours: 'auto',        // auto | 12 | 24
+  clockDate: true,
+  glassBlur: 0.12,           // glass cards and buttons: how frosted,
+  glassBend: 0.6,            // how strongly the rim bends the picture,
+  glassTint: 0.16,           // and how much white is in it
   places: ['desktop'],       // any of desktop, saver, top
   deskButtons: true,
   saverButtons: false,       // the mouse brings up buttons instead of closing the screensaver
@@ -50,7 +62,10 @@ const DEFAULTS = {
   videos: false,
 
   players: ['spotify', 'apple', 'youtube', 'browser'],
-  coverLook: 'original',    // original | halftone | letters | mosaic | lamps | stitches | album | tv | deck | dj | tape | halo | bars | pulse | horizon
+  coverLook: 'original',    // one of LOOK_INFO in ui/shared/knobs.js
+  knobs: {},                 // the sliders of each cover look: { halftone: { size: 60 } }
+  playerCover: 'open',       // open | poster | off: the full-screen and floating players
+  deskCover: 'open',         // open | poster
   displaysOff: [],
   fps: 60,
   keepAwake: false,
@@ -61,13 +76,18 @@ const DEFAULTS = {
 const ENUMS = {
   position: ['top', 'middle', 'bottom'],
   glowColor: ['album', 'two', 'custom'],
-  glowMotion: ['still', 'drift', 'beat', 'rush', 'spectrum', 'chase', 'breathe', 'neon', 'aurora', 'fire', 'stage', 'sparkle', 'runway'],
-  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon'],
+  glowMotion: ['still', 'beat', 'rush', 'spectrum', 'chase', 'breathe', 'neon', 'aurora', 'fire', 'stage', 'sparkle', 'runway', 'ribbon'],
+  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'glitch', 'fluted', 'bricks', 'lenses', 'shatter', 'dither', 'duotone', 'thermal', 'scan', 'cells', 'sketch', 'solid', 'rain', 'marble', 'kaleido', 'neon', 'ember', 'album', 'tv', 'deck', 'tape', 'halo', 'dj', 'bars', 'pulse', 'horizon', 'warp', 'galaxy', 'koi', 'contour', 'ring', 'blocks', 'wave', 'hills'],
+  clockLook: ['glass', 'plain', 'outline', 'colour'],
+  clockPlace: ['top', 'left', 'right'],
+  clockHours: ['auto', '12', '24'],
+  playerCover: ['open', 'poster', 'off'],
+  deskCover: ['open', 'poster'],
   fps: [30, 60],
   iconLook: ['simple', 'emoji'],
 };
 const LISTS = { places: ['desktop', 'saver', 'top'], players: ['spotify', 'apple', 'youtube', 'browser'] };
-const RANGES = { size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [0.5, 60], glowShare: [0.1, 0.9], artMove: [0, 1], artDim: [0, 0.8] };
+const RANGES = { clockSize: [0.5, 2], clockWeight: [200, 900], glassBlur: [0, 1], glassBend: [0, 1], glassTint: [0, 1], size: [0.5, 2], shade: [0, 1], syncOffset: [-10, 10], thickness: [0, 1], spread: [0, 1], brightness: [0.1, 1], saverWait: [0.5, 60], glowShare: [0.1, 0.9], artMove: [0, 1], artDim: [0, 0.8] };
 
 /** Keep only known keys with valid values, so a damaged file or a bad message can't break the app. */
 function clean(input) {
@@ -77,6 +97,7 @@ function clean(input) {
     const d = DEFAULTS[k];
     if (Array.isArray(d)) { if (Array.isArray(v)) out[k] = [...new Set(v.map(String))].filter((x) => !LISTS[k] || LISTS[k].includes(x)); continue; }
     if (typeof v !== typeof d) continue;
+    if (k === 'knobs') { if (v) out[k] = Object.fromEntries(Object.entries(v).filter(([n, q]) => ENUMS.coverLook.includes(n) && q && typeof q === 'object').map(([n, q]) => [n, Object.fromEntries(Object.entries(q).filter(([a, b]) => /^[a-z]{1,12}$/.test(a) && Number.isFinite(b)).slice(0, 8).map(([a, b]) => [a, Math.min(1000, Math.max(-1000, b))]))])); continue; }
     if (ENUMS[k] && !ENUMS[k].includes(v)) continue;
     if (RANGES[k]) { if (!Number.isFinite(v)) continue; out[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], v)); continue; }
     if (k === 'floatAt' && !/^(-?\d+,-?\d+,\d+,\d+)?$/.test(v)) continue;
@@ -92,6 +113,10 @@ class Settings {
     let saved = {};
     try { saved = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch { /* first run, or unreadable */ }
     if (typeof saved.place === 'string' && !saved.places) saved.places = [saved.place];   // up to 0.4 only one could be chosen
+    // LED, Ink and Print were lyric styles up to 0.12. Now they are fonts for any style.
+    // Looks that repeated another one were merged into it.
+    const same = { style: { satin: 'glide' }, coverLook: { columns: 'bars' }, glowMotion: { drift: 'still' } }; saved = { ...saved }; for (const [k, m] of Object.entries(same)) if (m[saved[k]]) saved[k] = m[saved[k]]; if (Array.isArray(saved.pins)) saved.pins = [...new Set(saved.pins.map((p) => same.style[p] || p))];
+    const moved = { billboard: 'board', ink: 'ink', print: 'press' }; if (moved[saved.style]) { saved.font = moved[saved.style]; saved.style = 'sweep'; } if (Array.isArray(saved.pins)) saved.pins = saved.pins.filter((p) => !moved[p]);
     this.data = { ...DEFAULTS, ...clean(saved) };
     if (!this.data.keepOffset) this.data.syncOffset = 0;
   }

@@ -8,7 +8,8 @@
 | MapLibre GL JS | BSD-3-Clause | `ui/vendor`, licence beside it |
 | three.js | MIT | `ui/vendor`, licence beside it |
 | Phosphor Icons | MIT | `ui/shared/glyphs.js`, licence in `assets` |
-| Bricolage Grotesque, Fraunces, Fredoka, JetBrains Mono, Outfit, Playfair Display, Unbounded | SIL Open Font License 1.1 | `assets/fonts`, licences beside them |
+| Bricolage Grotesque, Fraunces, Fredoka, JetBrains Mono, Outfit, Playfair Display, Unbounded, Urbanist, Libre Caslon Condensed, Covered By Your Grace; Archivo (narrowed for LED board and Worn print), Rubik (reshaped for Ink bleed) and Bodoni Moda (narrowed for Rave); for other scripts Anek, Vazirmatn, Heebo, Noto Sans Thai, Noto Serif Devanagari, Geologica, Baloo 2, Rozha One, Kalam, Amita and Khand | SIL Open Font License 1.1 | `assets/fonts`, licences beside them |
+| Yellowtail | Apache License 2.0 | `assets/fonts`, licence beside it |
 | City positions from GeoNames | CC BY 4.0 | `ui/shared/places.js` |
 
 ## Online services

@@ -1,7 +1,7 @@
 {
   "name": "limelight",
   "productName": "Limelight",
-  "version": "0.9.3",
+  "version": "0.14.0",
   "description": "Word-by-word lyrics and a screen-edge glow for Spotify, Apple Music and YouTube Music on Windows",
   "main": "main.js",
   "author": "Snib.bits",
@@ -12,7 +12,8 @@
     "demo": "electron . --demo",
     "test": "node --test",
     "build": "node tools/build.mjs",
-    "installer": "node tools/installer.mjs"
+    "installer": "node tools/installer.mjs",
+    "store": "node tools/store.mjs"
   },
   "dependencies": {
     "@coooookies/windows-smtc-monitor": "1.0.12",

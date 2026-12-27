@@ -52,6 +52,8 @@ const MORE = {
   // Bars that grow inwards. Low notes at the bottom centre, high notes at the top.
   spectrum: `float n=floor(L*.5*31.), x=side*n, c=(floor(x)+.5)/n, f=fract(x)-.5, v=band(c); v=pow(v,1.35)*(.72+.5*hash(vec2(floor(x),7.))); float tall=(.005+.165*v)*size, cell=L*.5/n, r=cell*.27; vec2 q=vec2(f*cell,max(d-max(tall-r,0.),0.)); float o=length(q)-r, clear=smoothstep(.035,.085,max(e.x,e.y)); float bar=(1.-smoothstep(-.0012,.0012,o))*clear;
     col=pal(c*.66+time*.02); i=bar*(.62+.30*smoothstep(0.,tall,d)+.25*pulse)+exp(-max(o,0.)/(.010*reach))*.16*clear+exp(-d/(.018*reach))*(.10+.35*v); col=mix(col,vec3(1.),bar*.42*smoothstep(tall*.2,tall,d));`,
+  // One long ribbon that covers about half the frame and fades out at both ends.
+  ribbon: `float b=fract(s+time*.30+.02*sin(s*18.85+time*1.3)), env=smoothstep(0.,.20,b)*smoothstep(.60,.34,b), w=(.0045+.0065*(.5+.5*sin(b*25.-time*2.1)))*size*(1.+.9*pulse); float x=exp(-pow(d/w,1.5)), g=exp(-d/(w*3.2*reach)); col=mix(c0,c1,smoothstep(.08,.5,b)); col=mix(col,c2,.35*(.5+.5*sin(b*9.+time*.7))); i=env*(x*1.05+g*(.42+.35*level)); col=mix(col,vec3(1.),env*x*(.22+.35*pulse));`,
   // Three comets with long tails.
   chase: `for(int k=0;k<3;k++){ float b=fract(time*.115+float(k)/3.-s), a=b>.6?(1.-b)*L:0., tail=b>.6?1.:exp(-b*9.), w=(.004+.017*(b>.6?1.:exp(-b*13.)))*size, z=length(vec2(d,a)); float x=tail*(exp(-pow(z/w,1.4))+.50*exp(-z/(w*2.8*reach))); vec3 c=mix(pal(float(k)/3.+.02),vec3(1.),.7*(b>.6?1.:exp(-b*60.))*exp(-z/w)); col=mix(col,c,x/(i+x+.001)); i+=x*(1.+.5*pulse); } i+=.12*exp(-d/(.005*size));`,
   breathe: `float b=.5-.5*cos(time*1.05); b=b*b*(3.-2.*b); vec2 z=max(h-abs(p),0.)/unit/.05; d=max(-log(exp(-z.x)+exp(-z.y))*.05,0.); float w=mix(.008,.027,b)*size; col=pal(time*.035+side*.33); i=(exp(-pow(d/w,1.3))*.9+exp(-d/(w*2.3*reach))*.42)*mix(.16,1.,b);`,
@@ -83,7 +85,7 @@ export function program(gl, vert, frag) {
   const u = (n) => (cache[n] ??= gl.getUniformLocation(p, n)); u.id = p; return u;
 }
 
-const FINE = new Set(['spectrum', 'neon', 'sparkle', 'runway']);   // thin shapes, drawn at a higher size
+const FINE = new Set(['spectrum', 'neon', 'sparkle', 'runway', 'ribbon']);   // thin shapes, drawn at a higher size
 export class Glow {
   constructor(canvas, scale = 0.5, fixed = null) {
     this.canvas = canvas; this.scale = scale; this.fixed = fixed; this.pulse = 0; this.bands = new Float32Array(16);

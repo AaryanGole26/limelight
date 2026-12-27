@@ -1,6 +1,6 @@
 // The moving artwork: the flat looks from motion.js, and the 3D scenes, which are only loaded once one is chosen.
 import { MotionArt } from './motion.js';
-export const DEEP = new Set(['album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon']);
+export const DEEP = new Set(['album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'horizon', 'warp', 'galaxy', 'koi', 'contour', 'ring', 'blocks', 'wave', 'hills']);
 export class Art {
   constructor(canvas, scale = 1) { this.canvas = canvas; this.scale = scale; this.flat = new MotionArt(canvas, scale); this.deep = null; this.shown = 0; }
   async load() {
@@ -9,6 +9,8 @@ export class Art {
     catch (e) { console.error('3D scenes unavailable: ' + (e.message || e)); this.failed = true; }
   }
   set(url) { this.url = url || this.url; this.flat.set(url); this.deep?.set(url); }
+  /** A click on the picture, from -1 to 1 each way. True if the scene answered it itself, like the pond does. */
+  tap(x, y) { return this.shown > 0.5 && !!this.deep?.tap(x, y); }
   beat(s) { this.flat.beat(s); this.deep?.beat(s); }
   /** Returns true while something still moves. */
   render(dt, state = {}) {

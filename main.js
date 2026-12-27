@@ -14,13 +14,16 @@ const { Covers } = require('./core/cover');
 const { NAMES } = require('./core/players');
 const { Remote } = require('./core/remote');
 const demo = require('./core/demo');
+const STYLE_LIST = require('./core/styles');
+const store = require('./core/store');
 
 const DEMO = process.argv.includes('--demo');
 const HIDDEN = process.argv.includes('--hidden');
 const WIN = process.platform === 'win32';
 if (process.env.LIMELIGHT_DATA) app.setPath('userData', process.env.LIMELIGHT_DATA);
 // Windows may treat a window that is never focused as covered, and stop drawing it.
-app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion,UseEcoQoSForBackgroundProcess');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');      // the desktop is always on show, also without an open window
 app.commandLine.appendSwitch('disable-component-update');           // no background downloads
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock() || process.argv.includes('--quit')) app.exit();   // --quit: Setup asks the running copy to close
@@ -69,7 +72,7 @@ function openPanel() {
   });
   panel.removeMenu(); lock(panel); panel.loadURL(page('panel'));
   panel.once('ready-to-show', () => panel.show());
-  panel.on('closed', () => { panel = null; });
+  panel.on('closed', () => { panel = null; log('window', 'closed, still running'); });
   if (WIN) remote.start();                                       // ready for the first jump
 }
 const remote = new Remote({ log });
@@ -111,7 +114,15 @@ function watchPresses() {
   const ready = () => dock && !dock.isDestroyed() && dock.ready && dock.isVisible() && !saver.on; const { Press } = require('./core/press');
   press = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready() ? dock.getBounds() : null), mine: (h) => { const w = [dock, ...overlays.values(), ...arts.values()].find((x) => x && !x.isDestroyed() && (x.hwnd ||= handle(x)) === h); if (!w) return ''; if (w !== dock) { w.setIgnoreMouseEvents(false); w.setIgnoreMouseEvents(true); } return w.getTitle(); },   // the lyrics must let clicks through: say so again if they caught one
     deliver: (x, y) => send(dock, 'press', { x, y }) });
-  const go = () => { let wait = 400; try { wait = press.look(); } catch (e) { log('desktop press', e.message || e); return; } setTimeout(go, wait); }; go();
+  // The small cover on the desktop opens with a click. It lies behind the icons, so the click is noticed here.
+  const cover = new Press({ api, log: () => {}, cursor: () => screen.getCursorScreenPoint(), box: () => smallCoverBox(), mine: press.mine, deliver: () => change({ deskCover: 'open' }) });
+  try { log('desktop press', 'kept awake', require('./core/press').stayAwake(require('koffi'))); } catch (e) { log('desktop press', 'not kept awake: ' + (e.message || e)); }
+  const watch = (p) => { let grumble = ''; const go = () => { let wait = 1000; try { wait = p.look(); } catch (e) { const m = String(e.message || e); if (m !== grumble) log('desktop press', (grumble = m)); } setTimeout(go, wait); }; go(); }; watch(press); watch(cover);   // one bad moment must not end it
+}
+/** Where the small cover is on the screen under the mouse. The numbers match ui/shared/poster.css. */
+function smallCoverBox() {
+  const s = settings.data; if (s.deskCover !== 'poster' || !s.artOn || !s.places.includes('desktop') || !song.cover || saver.on) return null; const b = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds, size = Math.round(b.height * 0.34), aside = s.lyricsOn && words.lines.length > 0;
+  return { x: Math.round(b.x + b.width * (aside ? 0.27 : 0.5) - size / 2), y: Math.round(b.y + b.height * 0.44 - size / 2), width: size, height: size };
 }
 ipcMain.on('touch', () => press?.hear());
 /* Projecting: the full-screen player on another screen, whether it is connected by cable or wirelessly. */
@@ -184,6 +195,7 @@ function showOverlays() {
   }
   for (const w of arts.values()) if (!w.isDestroyed()) tell(w, { saver: false, covered: away || found.covered.includes(w.displayId) || !!player?.isVisible() });
   showDock(found); showFloat();
+  const scr = screen.getPrimaryDisplay(), up = dock && !dock.isDestroyed() && dock.isVisible(), foot = up ? Math.max(0, scr.bounds.y + scr.bounds.height - (scr.workArea.y + scr.workArea.height - 226) - 22) : 0;   // how much of the screen the buttons and the taskbar take
   for (const w of live) {
     const show = () => { if (!w.isVisible()) { w.showInactive(); w.level = ''; } };
     clearTimeout(want ? w.closing : undefined);
@@ -196,7 +208,7 @@ function showOverlays() {
     if (w.saving !== away) { w.saving = away; w.setIgnoreMouseEvents(!away); }
     if (away || base === 'top') level(w, 'top');
     else level(w, 'desktop', found, dock && !dock.isDestroyed() && dock.isVisible() && dock.level === 'under' ? dock.hwnd : undefined);   // the buttons stay in front of the lyrics
-    tell(w, { saver: away, covered: !away && base === 'desktop' && found.covered.includes(w.displayId) });
+    tell(w, { saver: away, foot: !away && String(w.displayId) === String(scr.id) ? foot : 0, covered: !away && base === 'desktop' && found.covered.includes(w.displayId) });
   }
 }
 let wallApi = null, wallRetry = 0;
@@ -237,7 +249,7 @@ function openListener() {
 /** The sound listener only runs while something needs the beat. */
 function updateListening() {
   if (!listener || listener.isDestroyed()) return;
-  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && ((settings.data.glowOn && !['still', 'drift', 'rush', 'breathe'].includes(settings.data.glowMotion)) || settings.data.lyricsOn || settings.data.artOn || !!player || !!projector);
+  const want = head.playing && song.source !== 'none' && (WIN || DEMO) && ((settings.data.glowOn && !['still', 'rush', 'breathe'].includes(settings.data.glowMotion)) || settings.data.lyricsOn || settings.data.artOn || !!player || !!projector);
   const mode = song.source === 'demo' ? 'pretend' : 'pc';
   listener.webContents.executeJavaScript(`window.listen && window.listen(${want}, ${JSON.stringify(mode)})`, true).catch(() => {});
 }
@@ -354,17 +366,25 @@ function awake() {
   if (want && blocker == null) blocker = powerSaveBlocker.start('prevent-display-sleep'); else if (!want && blocker != null) { powerSaveBlocker.stop(blocker); blocker = null; } }
 
 /* ---------- settings, tray, shortcuts ---------- */
+/** on: true or false to change it. Left out at the start, to follow what Windows says. */
+async function startWithWindows(on) {
+  if (!app.isPackaged) return;
+  if (!process.windowsStore) { if (on ?? settings.data.openAtLogin) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] }); else if (on === false) app.setLoginItemSettings({ openAtLogin: false, args: ['--hidden'] }); return; }   // at the start: the folder may have changed
+  const state = await store.startup(on == null ? 'get' : on ? 'on' : 'off', { log }); if (on != null && settings.data.openAtLogin !== on) return;   // changed again meanwhile
+  const now = store.isOn(state); if (!state && on == null) return; if (now !== settings.data.openAtLogin) { settings.set({ openAtLogin: now }); cast('settings', settings.data); }
+  if (on && !now) { cast('notice', 'Windows has this switched off. Turn Limelight on in the list that just opened.'); shell.openExternal('ms-settings:startupapps').catch((e) => log('start with windows', e.message)); }
+}
 function change(patch) {
   const ok = settings.set(patch); if (!Object.keys(ok).length) return; if (ok.players || 'videos' in ok) worker?.postMessage({ players: settings.data.players, videos: settings.data.videos });
   cast('settings', settings.data);
   if ('displaysOff' in ok) syncDisplays();
-  if ('openAtLogin' in ok && app.isPackaged) app.setLoginItemSettings({ openAtLogin: ok.openAtLogin, args: ['--hidden'] });
+  if ('openAtLogin' in ok) startWithWindows(ok.openAtLogin);
   showOverlays(); updateListening(); awake(); menu();
 }
 function menu() {
   if (!tray) return; const s = settings.data;
-  const names = ['sweep', 'scroll', 'stack', 'punch', 'focus', 'reel', 'wall', 'cascade', 'lens', 'poster', 'glide', 'satin', 'terminal', 'stars', 'branch', 'web', 'chat', 'alerts', 'payments', 'route', 'dust', 'vinyl', 'rose'];
-  const item = (id) => ({ label: id[0].toUpperCase() + id.slice(1), type: 'radio', checked: s.style === id, click: () => change({ style: id }) }), pins = names.filter((n) => s.pins.includes(n));
+  const names = Object.keys(STYLE_LIST);
+  const item = (id) => ({ label: STYLE_LIST[id], type: 'radio', checked: s.style === id, click: () => change({ style: id }) }), pins = names.filter((n) => s.pins.includes(n));
   tray.setToolTip(song.title ? `Limelight: ${song.title}`.slice(0, 120) : 'Limelight');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: song.title ? `${song.title} · ${song.artist}`.slice(0, 60) : 'Nothing playing', enabled: false }, { type: 'separator' },
@@ -383,7 +403,7 @@ function menu() {
   ]));
 }
 ipcMain.handle('everything', () => everything());
-ipcMain.on('change', (_e, p) => change(p));
+ipcMain.on('change', (e, p) => { if (dock && e.sender === dock.webContents) log('button', 'desktop', Object.keys(p || {}).join(' ')); change(p); });
 ipcMain.on('transport', (e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n, e.sender === dock?.webContents ? 'desktop' : e.sender === panel?.webContents ? 'window' : e.sender === player?.webContents ? 'player' : e.sender === floating?.webContents ? 'floating' : 'screen'); });
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
 ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
@@ -397,7 +417,7 @@ ipcMain.on('float-close', () => change({ floatOn: false }));
 let floatFrom = null; ipcMain.on('float-move', (_e, m) => { if (!floating || floating.isDestroyed() || _e.sender !== floating.webContents) return; if (!m) { floatFrom = { b: floating.getBounds(), c: screen.getCursorScreenPoint() }; return; } if (!floatFrom) return; const c = screen.getCursorScreenPoint(); floating.setBounds({ ...floatFrom.b, x: floatFrom.b.x + c.x - floatFrom.c.x, y: floatFrom.b.y + c.y - floatFrom.c.y }); });
 ipcMain.on('saver', () => { if (settings.data.places.includes('saver') && (head.playing || settings.data.saverAny)) { saver.start(Date.now()); showOverlays(); } });
 ipcMain.on('again', () => findWords());
-ipcMain.on('open-log', () => shell.showItemInFolder(logFile));
+ipcMain.on('open-log', () => { let file = logFile; if (process.windowsStore) try { file = store.real(logFile, store.family(require('koffi'))); } catch (e) { log('store', e.message); } shell.showItemInFolder(file); });
 ipcMain.on('beat', (_e, b) => { for (const w of overlays.values()) send(w, 'beat', b); for (const w of [...arts.values(), player, floating, projector, panel]) send(w, 'beat', b); });
 ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note) { sound = s; log('sound', s.ok, s.note); cast('sound', sound); } });
 
@@ -408,8 +428,8 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 
 app.whenReady().then(() => {
   const dir = app.getPath('userData'); fs.mkdirSync(dir, { recursive: true }); logFile = path.join(dir, 'limelight.log');
-  log('start', app.getVersion(), process.platform, require('os').release());
-  settings = new Settings(dir); if (app.isPackaged && settings.data.openAtLogin) app.setLoginItemSettings({ openAtLogin: true, args: ['--hidden'] });   // the folder may have changed
+  log('start', app.getVersion(), process.platform, require('os').release(), process.windowsStore ? 'store' : '');
+  settings = new Settings(dir); startWithWindows();
   covers = new Covers({ dir: path.join(dir, 'covers'), fetch: (u, o) => net.fetch(u, o), tiny, country: app.getLocaleCountryCode() || 'US' });
   lyrics = new Lyrics({ dir: path.join(dir, 'lyrics'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o) });
   const tiles = new (require('./core/tiles').Tiles)({ dir: path.join(dir, 'maps'), userAgent: `Limelight/${app.getVersion()} (personal desktop app)`, fetch: (u, o) => net.fetch(u, o), log });
