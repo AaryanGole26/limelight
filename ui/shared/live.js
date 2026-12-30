@@ -11,7 +11,7 @@ export function bright(hex, want = 0.62) {
 const BESIDE = new Set(['album', 'tv', 'deck', 'dj', 'tape', 'halo', 'bars', 'pulse', 'warp', 'koi', 'contour', 'ring', 'blocks', 'wave', 'hills']);
 export async function connect(onChange) {
   const s = await limelight.everything(); s.beats = []; s.level = 0; s.levelAt = 0; s.startedAt = performance.now(); let was = s.song.key + s.clock.playing, sung = !!s.words.lines.length;
-  for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'wall', 'cast']) limelight.on(k, (d) => { s[k] = d; if (k === 'words' && d.status !== 'searching') sung = !!d.lines.length; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });
+  for (const k of ['settings', 'song', 'clock', 'words', 'sound', 'link', 'displays', 'wall', 'cast', 'output']) limelight.on(k, (d) => { s[k] = d; if (k === 'words' && d.status !== 'searching') sung = !!d.lines.length; const now = s.song.key + s.clock.playing; if (now !== was) { was = now; if (s.clock.playing) s.startedAt = performance.now(); } onChange(k); });
   s.bands = new Array(32).fill(0); limelight.on('beat', (b) => { if (b.bands) { s.bands = b.bands.map((x) => x / 255); s.bandsAt = performance.now(); } s.level = b.level; s.levelAt = performance.now(); if (b.beat) { s.beats.push({ at: performance.now(), strength: b.beat }); if (s.beats.length > 4) s.beats.shift(); onChange('beat', b.beat); } });
   s.position = () => s.clock.pos + (s.clock.playing ? (Date.now() - s.clock.at) / 1000 : 0);
   s.colors = () => s.song.palette || NEUTRAL;

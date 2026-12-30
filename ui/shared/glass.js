@@ -1,4 +1,4 @@
-// One clear glass for cards, buttons and the clock. The rim bends what lies behind it, like a thick lens, and the middle stays clear.
+// One liquid glass for cards, buttons and the clock. The rim bends what lies behind it, like a thick lens, and the middle stays calm.
 // Pages that can see the picture (players, screensaver, the main window) refract it for real. Windows laid over the desktop can't
 // look through themselves, so there the glass is tinted with the cover instead (the class "solo" on the page).
 const NS = 'http://www.w3.org/2000/svg', clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -11,7 +11,7 @@ function paneMap(w, h, r, rim) {
   const k = Math.min(1, 520 / Math.max(w, h)), W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k)), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), im = x.createImageData(W, H), d = im.data;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const X = (i + 0.5) / k - w / 2, Y = (j + 0.5) / k - h / 2, qx = Math.abs(X) - w / 2 + r, qy = Math.abs(Y) - h / 2 + r, ox = Math.max(qx, 0), oy = Math.max(qy, 0), l = Math.hypot(ox, oy), deep = -(l + Math.min(Math.max(qx, qy), 0) - r);
-    const t = clamp(1 - deep / rim), a = 1 - Math.sqrt(1 - t * t); let nx, ny; if (l > 0.001) { nx = (ox / l) * Math.sign(X); ny = (oy / l) * Math.sign(Y); } else if (qx > qy) { nx = Math.sign(X); ny = 0; } else { nx = 0; ny = Math.sign(Y); }
+    const t = clamp(1 - deep / rim), a = t ** 2.2; let nx, ny; if (l > 0.001) { nx = (ox / l) * Math.sign(X); ny = (oy / l) * Math.sign(Y); } else if (qx > qy) { nx = Math.sign(X); ny = 0; } else { nx = 0; ny = Math.sign(Y); }
     const q = (j * W + i) * 4; d[q] = 128 - nx * a * 127; d[q + 1] = 128 - ny * a * 127; d[q + 2] = 128; d[q + 3] = 255;
   }
   x.putImageData(im, 0, 0); return c.toDataURL();
@@ -24,10 +24,10 @@ function filter(id, map, w, h, scale, blur) {
   if (!defs?.isConnected) { defs = svg('svg', { width: 0, height: 0, 'aria-hidden': 'true' }); defs.style.cssText = 'position:absolute;pointer-events:none'; document.body.append(defs); } defs.append(f); return f;
 }
 function pane(w, h, r) {
-  const rim = clamp(Math.min(w, h) * 0.42, 8, 46), scale = rim * (0.4 + 2.1 * look.bend), blur = look.blur * 14, key = [w, h, r, scale.toFixed(1), blur.toFixed(2)].join();
+  const rim = clamp(Math.min(w, h) / 2, 6, 28), scale = rim * (0.4 + 4 * look.bend), blur = look.blur * 14, key = [w, h, r, scale.toFixed(1), blur.toFixed(2)].join();
   if (!made.has(key)) { const id = 'lg' + serial++; made.set(key, { id, node: filter(id, paneMap(w, h, r, rim), w, h, scale, blur) }); if (made.size > 36) { const [old, v] = made.entries().next().value; made.delete(old); v.node.remove(); } } else { const v = made.get(key); made.delete(key); made.set(key, v); } return made.get(key).id;
 }
-const css = (e, id) => { const v = `url(#${id}) saturate(1.45) brightness(1.04)`; if (e.lgv !== v) e.style.backdropFilter = e.lgv = v; };
+const css = (e, id) => { const v = `url(#${id}) saturate(1.9)`; if (e.lgv !== v) e.style.backdropFilter = e.lgv = v; };
 function dress(e) {
   if (!e.isConnected) return; const w = Math.round(e.offsetWidth), h = Math.round(e.offsetHeight); if (w < 8 || h < 8) return; if (solo() && !e.classList.contains('own')) { if (e.lgv) e.style.backdropFilter = e.lgv = ''; return; }
   const r = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, w / 2, h / 2); try { css(e, pane(w, h, Math.round(r))); } catch { e.style.backdropFilter = 'blur(14px)'; }
@@ -41,6 +41,15 @@ export function glass(e, cls = '') { e.classList.add('lg'); if (cls) e.classList
 export function glassLook({ glassBlur, glassBend, glassTint }) {
   const root = document.documentElement.style; root.setProperty('--lg-tint', glassTint); root.setProperty('--lg-frost', glassBlur); if (look.blur === glassBlur && look.bend === glassBend && look.tint === glassTint) return; Object.assign(look, { blur: glassBlur, bend: glassBend, tint: glassTint });
   for (const v of made.values()) v.node.remove(); made.clear(); for (const e of live) e.isConnected ? dress(e) : live.delete(e); for (const f of redo) f();
+}
+/** The bright line on every rim turns towards the pointer. */
+let light = null, turning = false; const turn = () => { turning = false; for (const e of live) { if (!e.isConnected) { live.delete(e); continue; } const b = e.getBoundingClientRect(); if (b.width) e.style.setProperty('--light', (Math.atan2(light[1] - b.top - b.height / 2, light[0] - b.left - b.width / 2) * (180 / Math.PI) - 90).toFixed(1) + 'deg'); } };
+if (!matchMedia('(prefers-reduced-motion:reduce)').matches) addEventListener('pointermove', (e) => { light = [e.clientX, e.clientY]; if (!turning) { turning = true; requestAnimationFrame(turn); } }, { passive: true });
+/** A thumb that slides to the chosen button of a group. The page may rebuild the group: the thumb then starts where it last was. */
+const spots = new Map(); export function slides(host, key = host.getAttribute('aria-label') || host.id) {
+  const t = document.createElement('i'), on = () => [...host.children].find((b) => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-checked') === 'true'); t.className = 'thumb_'; host.classList.add('slides'); host.prepend(t);
+  const put = (soft) => { const b = on(); t.hidden = !b || !b.offsetWidth; if (t.hidden) return; const now = [b.offsetLeft, b.offsetTop, b.offsetWidth, b.offsetHeight], was = spots.get(key), css = ([x, y, w, h]) => ({ transform: `translate(${x}px,${y}px)`, width: w + 'px', height: h + 'px' }); if (was && was.join() === now.join() && t.style.width) return; Object.assign(t.style, css(now)); spots.set(key, now); if (soft && was && was.join() !== now.join() && !matchMedia('(prefers-reduced-motion:reduce)').matches) { const mid = css([Math.min(was[0], now[0]), now[1], Math.max(was[0] + was[2], now[0] + now[2]) - Math.min(was[0], now[0]), now[3]]); t.animate([css(was), { ...(was[1] === now[1] ? mid : css(now)), offset: 0.42 }, css(now)], { duration: 420, easing: 'cubic-bezier(.3,.9,.3,1)' }); } };
+  new MutationObserver(() => put(true)).observe(host, { subtree: true, attributes: true, attributeFilter: ['aria-selected', 'aria-checked'] }); new ResizeObserver(() => requestAnimationFrame(() => put(false))).observe(host); requestAnimationFrame(() => put(true)); return host;
 }
 const redo = new Set(); export const onGlass = (f) => redo.add(f);
 

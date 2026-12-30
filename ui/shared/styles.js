@@ -5,6 +5,7 @@ import { placeMap } from './map.js';
 import { program, rgb } from './glow.js';
 import { GLYPHS } from './glyphs.js';
 import { more } from './styles-more.js';
+import { show } from './styles-show.js';
 import { FONTS, ownColours, loadFor, faceFor } from './faces.js';
 import { chars, count, rightward, scriptOf } from './script.js';
 import { glass } from './glass.js';
@@ -436,9 +437,12 @@ export const STYLES = {
   payments: { cat: 'phone', name: 'Payments', about: 'The song as a list of payments, ten dollars a word.', make: Payments },
   route: { cat: 'phone', name: 'Route', about: 'A walk through a made-up town. When the song names a real place, its real map appears.', make: Route },
   ...more({ Lines, Phrases, el, label, clamp, out3, inOut, back, rand, chars, count, face, side, LEAD }),
+  ...show({ Lines, el, label, clamp, out3, inOut, back, rand, chars, count, face, side, LEAD }),
 };
 /** Styles made of cards. A font's finish then covers the words only, not the card. */
-const CARDS = new Set(['chat', 'alerts', 'payments', 'route', 'terminal', 'glass', 'marquee']);
+const CARDS = new Set(['chat', 'alerts', 'payments', 'route', 'terminal', 'glass', 'marquee', 'pocket']);
+/** Styles that draw a whole picture put the finish of a font on the letters themselves. */
+const PICTURES = new Set(['cutout', 'scratch', 'show']);
 export const CATEGORIES = { type: 'Moving type', scene: 'Scenes', phone: 'Phone', grain: 'Grains' };
 
 function readable(hex) { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? '#14131a' : '#ffffff'; }
@@ -461,7 +465,7 @@ export class LyricStage {
     // Cards and buttons keep their size, whatever the font. Only free-standing words follow it.
     this.base = Math.min(this.w / 110, this.h / 62); this.unit = this.base * (this.o.size || 1) * (CARDS.has(key) ? 1 : f.k || 1); this.y = anchor[this.o.position] ?? 0.5; this.font = f.css; this.face = f;
     this.extra.style.setProperty('--u', this.base); this.extra.style.setProperty('--face', f.css); this.extra.style.setProperty('--y', this.y * 100 + '%');
-    this.root = el('div', 'ly st-' + key + (f.skin ? (CARDS.has(key) ? ' skt-' : ' sk-') + f.skin : '') + (f === FONTS.bricolage ? ' pair' : '') + (CARDS.has(key) ? ' cards' : '') + (this.script?.some ? ' tall' : ''), this.host); if (this.script?.lang) this.root.lang = this.script.lang; this.root.style.setProperty('--cell', Math.max(3, Math.round(this.unit * (CARDS.has(key) ? 0.16 : 0.3))) + 'px'); this.root.style.setProperty('--u', this.unit); this.root.style.setProperty('--face', f.css); this.root.style.setProperty('--fk', f.k || 1); this.paint(); this.style = new STYLES[key].make(this); this.idx = -1;
+    this.root = el('div', 'ly st-' + key + (f.skin && !PICTURES.has(key) ? (CARDS.has(key) ? ' skt-' : ' sk-') + f.skin : '') + (f === FONTS.bricolage ? ' pair' : '') + (CARDS.has(key) ? ' cards' : '') + (this.script?.some ? ' tall' : ''), this.host); if (this.script?.lang) this.root.lang = this.script.lang; this.root.style.setProperty('--cell', Math.max(3, Math.round(this.unit * (CARDS.has(key) ? 0.16 : 0.3))) + 'px'); this.root.style.setProperty('--u', this.unit); this.root.style.setProperty('--face', f.css); this.root.style.setProperty('--fk', f.k || 1); this.paint(); this.style = new STYLES[key].make(this); this.idx = -1;
   }
   /** Glass for a card of this style. */
   glass(e, cls) { return glass(e, cls); }

@@ -25,6 +25,8 @@ export const KNOBS = {
   cells: [size('Cell size', 45), pct('patch', 'Patches', 45), pct('lines', 'Wires', 55), ['ink', 'Colours', 2, INKS]],
   sketch: [pct('weight', 'Line weight', 45), pct('detail', 'Detail', 60), ['paper', 'Paper', 0, ['Night', 'White', 'Blueprint', 'Photo']], pct('guides', 'Guides', 50)],
   ember: [pct('height', 'Flames', 50), pct('detail', 'Detail', 50), ['ink', 'Colours', 5, INKS.slice(1)], pct('cover', 'Cover', 45)],
+  aura: [size('Size', 55), pct('speed', 'Speed', 35), pct('light', 'Brightness', 60), ['from', 'Colours', 0, ['Cover', 'Highlights']]],
+  melt: [size('Drop size', 50), pct('bend', 'Refraction', 55), pct('blur', 'Blur', 60), pct('speed', 'Speed', 40)],
 };
 /** What a look uses now: the chosen values, with the defaults for the rest. */
 export function knobValues(look, all) { const mine = all?.[look] || {}; return (KNOBS[look] || []).map(([n, , d, a, b]) => { const v = mine[n]; return !Number.isFinite(v) ? d : Array.isArray(a) ? Math.min(a.length - 1, Math.max(0, Math.round(v))) : Math.min(b, Math.max(a, v)); }); }
@@ -54,6 +56,8 @@ export const LOOK_INFO = {
   kaleido: ['Kaleidoscope', 'The cover mirrored into a slowly turning star.'],
   neon: ['Neon tunnel', 'Glowing outlines flying towards you.'],
   ember: ['Ember', 'Flames rising in front of the cover, higher when it is loud.'],
+  aura: ['Aura', 'Folds of silk made of light, in the cover’s colours. Made for lyrics.'],
+  melt: ['Melt', 'The cover melted into colour, with a drop of clear glass that shows the sharp picture underneath.'],
   album: ['Album page', 'Your screen in the album’s colour, with the cover on the left and the lyrics scrolling on the right.'],
   tv: ['Television', 'An old walnut set that plays your cover, with the title running along the bottom.'],
   deck: ['Turntable', 'The cover on a spinning record. The arm follows the song.'],

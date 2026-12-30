@@ -6,6 +6,7 @@ import { hud, fitWords } from '../shared/hud.js';
 import { loadFonts } from '../shared/faces.js';
 import { clockFace } from '../shared/clock.js';
 import { glassAll, glassLook } from '../shared/glass.js';
+import { sideControls } from '../shared/side.js';
 
 const stage = new LyricStage(document.getElementById('words'));
 let glow = null; try { glow = new Glow(document.getElementById('glow')); } catch (e) { console.error('glow unavailable: ' + e.message); }
@@ -13,8 +14,9 @@ let art = null;                                                  // the moving c
 let place = { saver: false, covered: false };
 let running = false, last = 0, idle = 0;
 const s = await connect((k, v) => {
+  if (k === 'output') { aside?.sync(); return; }
   if (k === 'beat') { stage.beat = Math.max(stage.beat, v); if (place.saver) art?.beat(v); return; }
-  if (k !== 'beat') box?.sync(); if (k === 'song' || k === 'settings') backdrop(); if (k === 'song' || k === 'settings' || k === 'words') tick();
+  if (k !== 'beat') { box?.sync(); sided(); } if (k === 'song' || k === 'settings') backdrop(); if (k === 'song' || k === 'settings' || k === 'words') tick();
   if (k === 'words') stage.setLines(s.words.lines);
   if (k === 'settings') glassLook(s.settings); if (k === 'settings' || k === 'song') stage.options(s.lyricLook());
   wake();
@@ -27,14 +29,14 @@ const backdrop = () => {
 const tick = () => { const song = s.song.source !== 'none', on = place.saver && (s.settings.clock || !song), root = document.documentElement.classList; root.toggle('sing', song && s.settings.lyricsOn && s.words.status !== 'ad'); root.toggle('beside', s.beside(place.saver ? 'open' : s.settings.deskCover) && s.settings.artOn && s.settings.lyricsOn && !!s.song.cover && (place.saver || s.settings.places.includes('desktop'))); root.toggle('room', s.settings.clock && place.saver); document.documentElement.classList.toggle('clock', on); if (on) face.sync(s.settings, root.contains('sing'), s.colors()); };
 setInterval(tick, 1000);
 /* Any movement closes the screensaver at once, unless its buttons are wanted: then the mouse brings them up and a click beside them closes it. */
-let box = null, from = null, since = 0, rest = 0; const root = document.documentElement, leave = () => limelight.send('saver-off');
+let box = null, aside = null, from = null, since = 0, rest = 0; const root = document.documentElement, leave = () => limelight.send('saver-off'), sided = () => { if (aside) root.classList.toggle('sided', aside.sync()); };
 addEventListener('pointermove', (e) => {
   if (!place.saver) return; if (!from || performance.now() - since < 700) { from = { x: e.screenX, y: e.screenY }; return; } if (Math.hypot(e.screenX - from.x, e.screenY - from.y) <= 5) return;
   if (!s.settings.saverButtons) { leave(); return; } from = { x: e.screenX, y: e.screenY };
-  if (!box) { box = hud($('#hud'), s); $('#hud').hidden = false; box.sync(); } root.classList.add('stir'); fitWords($('#words'), $('#hud')); clearTimeout(rest); rest = setTimeout(() => root.classList.remove('stir'), $('#hud').classList.contains('mixing') ? 12000 : 3000);
+  if (!box) { box = hud($('#hud'), s); $('#hud').hidden = false; box.sync(); aside = sideControls(s, { shrink: ['small', 'Close the screensaver', leave], clock: () => s.settings.clock && s.settings.clockPlace }); document.body.append(aside.el); sided(); } root.classList.add('stir'); fitWords($('#words'), $('#hud')); clearTimeout(rest); rest = setTimeout(() => root.classList.remove('stir'), aside.busy || $('#hud').classList.contains('mixing') ? 12000 : 3000);
 });
-addEventListener('pointerdown', (e) => { if (!place.saver || performance.now() - since < 700) return; if (s.settings.saverButtons && e.target.closest('#hud button,#hud .bar,#hud .tools,#hud .mixer')) limelight.send('saver-busy'); else leave(); });
-addEventListener('pointermove', (e) => { if (place.saver && e.buttons && e.target.closest?.('#hud .mixer')) limelight.send('saver-busy'); });
+addEventListener('pointerdown', (e) => { if (!place.saver || performance.now() - since < 700) return; if (s.settings.saverButtons && e.target.closest('#hud button,#hud .bar,#hud .tools,#hud .mixer,.side')) limelight.send('saver-busy'); else leave(); });
+addEventListener('pointermove', (e) => { if (place.saver && e.buttons && e.target.closest?.('#hud .mixer,.side')) limelight.send('saver-busy'); });
 limelight.on('place', (p) => { if (p.saver && !place.saver) { from = null; since = performance.now(); } if (!p.saver) root.classList.remove('stir'); place = p; root.classList.toggle('saver', p.saver); root.style.setProperty('--foot', (p.foot || 0) + 'px'); if (root.classList.contains('solo') === !!p.saver) { root.classList.toggle('solo', !p.saver); glassAll(); } if (p.saver) backdrop(); tick(); wake(); });
 limelight.on('pointer', (p) => { stage.pointer = p; });
 await document.fonts.ready; await loadFonts();

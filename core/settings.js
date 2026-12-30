@@ -48,6 +48,7 @@ const DEFAULTS = {
   glassTint: 0.16,           // and how much white is in it
   places: ['desktop'],       // any of desktop, saver, top
   deskButtons: true,
+  sideDock: 'left',          // left | right | off: play, volume, sound output and keep awake, at the side
   saverButtons: false,       // the mouse brings up buttons instead of closing the screensaver
   floatWords: false,
   floatOn: true,             // the floating player, part of "over apps"
@@ -77,7 +78,8 @@ const ENUMS = {
   position: ['top', 'middle', 'bottom'],
   glowColor: ['album', 'two', 'custom'],
   glowMotion: ['still', 'beat', 'rush', 'spectrum', 'chase', 'breathe', 'neon', 'aurora', 'fire', 'stage', 'sparkle', 'runway', 'ribbon'],
-  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'glitch', 'fluted', 'bricks', 'lenses', 'shatter', 'dither', 'duotone', 'thermal', 'scan', 'cells', 'sketch', 'solid', 'rain', 'marble', 'kaleido', 'neon', 'ember', 'album', 'tv', 'deck', 'tape', 'halo', 'dj', 'bars', 'pulse', 'horizon', 'warp', 'galaxy', 'koi', 'contour', 'ring', 'blocks', 'wave', 'hills'],
+  coverLook: ['original', 'halftone', 'letters', 'mosaic', 'lamps', 'stitches', 'glitch', 'fluted', 'bricks', 'lenses', 'shatter', 'dither', 'duotone', 'thermal', 'scan', 'cells', 'sketch', 'solid', 'rain', 'marble', 'kaleido', 'neon', 'ember', 'aura', 'melt', 'album', 'tv', 'deck', 'tape', 'halo', 'dj', 'bars', 'pulse', 'horizon', 'warp', 'galaxy', 'koi', 'contour', 'ring', 'blocks', 'wave', 'hills'],
+  sideDock: ['left', 'right', 'off'],
   clockLook: ['glass', 'plain', 'outline', 'colour'],
   clockPlace: ['top', 'left', 'right'],
   clockHours: ['auto', '12', '24'],

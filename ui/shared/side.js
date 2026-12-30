@@ -1,0 +1,35 @@
+// The side controls: play, a tall volume slider, where the sound goes, keep the screen on, and shrink.
+// Shared by the full-screen player, the screensaver and the desktop.
+import { button, transport, icon, swap } from './icons-ui.js';
+import { glass } from './glass.js';
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }, clamp = (x) => Math.min(1, Math.max(0, x));
+const PIC = { speaker: 'speaker', headphones: 'ears', earbuds: 'buds', bluetooth: 'speaker', screen: 'desk' };
+/** shrink: [icon, label, what it does]. grow: told when the list opens, because the desktop window has to make room for it. */
+export function sideControls(s, { shrink, grow = () => {}, clock = () => false }) {
+  const change = (p) => { Object.assign(s.settings, p); limelight.send('change', p); }, keys = make('div', { className: 'col' }), more = make('div', { className: 'col' }), el = make('div', { className: 'side' }, make('div', { className: 'cols' }, keys, more)); el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Side controls');
+  const setKeys = transport(keys), now = () => s.output?.list.find((d) => d.on);
+  /* The slider. Press anywhere to set it, drag past an end and it gives a little; a tap on its picture mutes. */
+  const fill = make('i'), pic = make('span', { className: 'pic' }), num = make('span', { className: 'n' }), vol = make('div', { className: 'vol', tabIndex: 0 }, make('div', { className: 'in' }, fill), num, pic); vol.setAttribute('role', 'slider'); vol.setAttribute('aria-label', 'Volume'); vol.setAttribute('aria-orientation', 'vertical'); vol.setAttribute('aria-valuemin', 0); vol.setAttribute('aria-valuemax', 100);
+  let hold = null, last = 0, late; const level = () => hold ?? (s.output?.muted ? 0 : s.output?.volume || 0), send = (v) => { const go = () => { last = performance.now(); limelight.send('volume', v); }; clearTimeout(late); if (performance.now() - last > 45) go(); else late = setTimeout(go, 50); };
+  const paint = () => { const v = level(), pct = Math.round(v * 100); vol.style.setProperty('--v', v.toFixed(4)); vol.classList.toggle('low', v < 0.17); vol.classList.toggle('high', v > 0.93); vol.setAttribute('aria-valuenow', pct); if (num.textContent !== String(pct)) num.textContent = pct; };
+  const put = (v) => { v = clamp(v); if (s.output) Object.assign(s.output, { volume: v, muted: false }); send(v); paint(); }, at = (e) => { const r = vol.getBoundingClientRect(), h = vol.offsetHeight; return (r.bottom - e.clientY) / h; };
+  let down = null; vol.onpointerdown = (e) => { if (e.button || vol.inert) return; vol.setPointerCapture(e.pointerId); down = { y: e.clientY, tap: !!e.target.closest('.pic') }; vol.classList.add('held'); if (!down.tap) { hold = clamp(at(e)); put(hold); } };
+  vol.onpointermove = (e) => { if (!down) return; if (down.tap && Math.abs(e.clientY - down.y) < 5) return; down.tap = false; const v = at(e), over = v > 1 ? v - 1 : v < 0 ? v : 0, give = Math.min(0.07, Math.abs(over) * 0.14); vol.style.transformOrigin = over > 0 ? '50% 100%' : '50% 0'; vol.style.transform = give ? `scale(${(1 - give * 0.7).toFixed(3)},${(1 + give).toFixed(3)})` : ''; vol.classList.add('drag'); hold = clamp(v); put(hold); };
+  const up = (e) => { if (!down) return; const tap = down.tap && e.type === 'pointerup'; down = null; hold = null; vol.classList.remove('held', 'drag'); vol.style.transform = ''; if (tap) mute(); paint(); }; vol.onpointerup = up; vol.onpointercancel = up;
+  const mute = () => { const o = s.output; if (!o) return; o.muted = !o.muted; limelight.send('mute', o.muted); paint(); draw(); };
+  const nudge = (d) => put(level() + d); vol.onkeydown = (e) => { const d = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05, PageUp: 0.2, PageDown: -0.2 }[e.key]; if (d) nudge(d); else if (e.key === 'Home') put(0); else if (e.key === 'End') put(1); else if (e.key === 'm' || e.key === 'Enter') mute(); else return; e.preventDefault(); e.stopPropagation(); };
+  vol.addEventListener('wheel', (e) => { e.preventDefault(); nudge(e.deltaY < 0 ? 0.04 : -0.04); }, { passive: false }); vol.press = (x, y) => (document.elementFromPoint(x, y)?.closest('.pic') ? mute() : put(at({ clientY: y })));
+  /* Where the sound goes. */
+  const list = make('div', { className: 'outs' }); list.setAttribute('role', 'menu'); list.setAttribute('aria-label', 'Play the sound on'); let open = false, drawn = '';
+  const show = (on) => { if (open === on) return; open = on; blue.setAttribute('aria-expanded', on); grow(on); el.classList.toggle('open', on); list.inert = !on; }, blue = button('bluetooth', 'Bluetooth and sound output', () => show(!open)); blue.setAttribute('aria-haspopup', 'menu'); list.inert = true;
+  const row = (i, name, fn, on) => { const b = make('button', { onclick: fn }, icon(i), make('span', { textContent: name })); b.setAttribute('role', on === undefined ? 'menuitem' : 'menuitemradio'); if (on !== undefined) { b.setAttribute('aria-checked', !!on); if (on) b.append(icon('check')); } return b; };
+  const draw = () => {
+    const o = s.output || { ok: false, list: [] }, k = JSON.stringify([o.ok, o.muted, o.list]); if (k === drawn) return; drawn = k; const d = now(); pic.replaceChildren(icon(o.muted ? 'mute' : PIC[d?.kind] || 'speaker')); vol.title = d ? `Volume, ${d.name}` : 'Volume'; vol.inert = !o.ok; vol.classList.toggle('off', !o.ok); blue.setAttribute('aria-pressed', d?.kind === 'earbuds' || d?.kind === 'bluetooth');
+    list.replaceChildren(make('b', { textContent: 'Play the sound on' }), ...(o.list.length ? o.list.map((x) => row(PIC[x.kind], x.name, () => { limelight.send('output', x.id); setTimeout(() => show(false), 260); }, x.on)) : [make('p', { textContent: 'Windows doesn’t name any sound output right now.' })]), make('hr'), row('bluetooth', 'Bluetooth settings', () => { limelight.send('bluetooth'); show(false); }));
+  };
+  const cup = button('cup', 'Keep the screen on', () => change({ keepAwake: !s.settings.keepAwake })), less = button(shrink[0], shrink[1], () => shrink[2]()); keys.append(blue); more.append(vol, cup, less); el.append(list);
+  for (const b of el.querySelectorAll('.round')) { b.classList.add('press'); glass(b, 'tinted'); } glass(vol, 'tinted'); glass(list, 'dim'); paint(); draw();
+  addEventListener('pointerdown', (e) => { if (open && !e.target.closest?.('.side')) show(false); }, true); addEventListener('blur', () => show(false)); addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { show(false); e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  return { el, less, nudge, mute, get busy() { return open || !!down; }, close: () => show(false),
+    sync() { const want = s.settings.sideDock, place = want !== 'off' && clock() === want ? (want === 'left' ? 'right' : 'left') : want; el.dataset.side = place; setKeys(s); cup.setAttribute('aria-pressed', s.settings.keepAwake); cup.title = s.settings.keepAwake ? 'The screen stays on while music plays' : 'Keep the screen on'; if (!down) paint(); draw(); return place !== 'off'; } };
+}

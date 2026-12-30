@@ -13,6 +13,7 @@ const wallpaper = require('./core/wallpaper');
 const { Covers } = require('./core/cover');
 const { NAMES } = require('./core/players');
 const { Remote } = require('./core/remote');
+const { Output } = require('./core/output');
 const demo = require('./core/demo');
 const STYLE_LIST = require('./core/styles');
 const store = require('./core/store');
@@ -28,7 +29,7 @@ app.commandLine.appendSwitch('disable-component-update');           // no backgr
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock() || process.argv.includes('--quit')) app.exit();   // --quit: Setup asks the running copy to close
 
-let settings, lyrics, covers, tray, player, floating, dock, projector, panel, listener, worker, blocker = null, quitting = false;
+let settings, lyrics, covers, tray, player, floating, dock, side, projector, panel, listener, worker, blocker = null, quitting = false;
 const overlays = new Map();
 const head = new Playhead();
 const song = { key: '', title: '', artist: '', album: '', duration: 0, cover: '', palette: null, playing: false, source: 'none' };
@@ -48,12 +49,12 @@ function log(...a) {
 process.on('uncaughtException', (e) => log('error', e && e.stack || e));
 process.on('unhandledRejection', (e) => log('rejection', e && e.stack || e));
 
-const everyone = () => [...overlays.values(), ...arts.values(), player, floating, dock, projector, panel, listener].filter((w) => w && !w.isDestroyed());
+const everyone = () => [...overlays.values(), ...arts.values(), player, floating, dock, side, projector, panel, listener].filter((w) => w && !w.isDestroyed());
 const send = (w, ch, data) => { if (w && !w.isDestroyed() && !w.webContents.isDestroyed()) w.webContents.send(ch, data); };
 const cast = (ch, data) => everyone().forEach((w) => send(w, ch, data));
 const clock = () => ({ pos: head.pos, at: head.at, playing: head.playing });
 const displays = () => { const main = screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: d.label || `Display ${i + 1}`, main: d.id === main, w: Math.round(d.size.width * d.scaleFactor), h: Math.round(d.size.height * d.scaleFactor) })); };
-const everything = () => ({ settings: settings.data, song, clock: clock(), words, sound, link, wall, displays: displays(), cast: castId, version: app.getVersion(), windows: WIN, demo: song.source === 'demo' });
+const everything = () => ({ settings: settings.data, song, clock: clock(), words, sound, link, wall, output: output.state, displays: displays(), cast: castId, version: app.getVersion(), windows: WIN, demo: song.source === 'demo' });
 
 /* ---------- windows ---------- */
 const webPreferences = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false };
@@ -76,6 +77,7 @@ function openPanel() {
   if (WIN) remote.start();                                       // ready for the first jump
 }
 const remote = new Remote({ log });
+const output = new Output({ log, demo: !WIN, remote: new Remote({ log, script: 'output.ps1', first: 20000 }), tell: (o) => cast('output', o) });   // the volume and where the sound goes
 /** The full-screen player. */
 function openPlayer() {
   if (player && !player.isDestroyed()) { player.focus(); return; }
@@ -105,26 +107,42 @@ function showDock(found) {
   }
   if (!dock.ready) return; const at = JSON.stringify(box); if (dock.at !== at) { dock.at = at; dock.setBounds(box); }   // compared with what was asked for: scaled screens report rounded numbers
   if (!dock.isVisible()) { dock.showInactive(); dock.level = ''; }
-  level(dock, 'desktop', found); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
+  level(dock, 'desktop', found, side && !side.isDestroyed() && side.isVisible() && side.level === 'under' ? side.hwnd : undefined); tell(dock, { saver: false, covered: found.covered.includes(String(main.id)) });
+}
+/** The side controls of the desktop: a second small window. It grows while its list of outputs is open. */
+let sideOpen = false; const SIDE = { width: 156, height: 372, open: 446 };
+function showSide(found) {
+  const s = settings.data, main = screen.getPrimaryDisplay(), want = s.places.includes('desktop') && s.sideDock !== 'off' && song.source !== 'none' && !saver.on && !off(String(main.id)), covered = found.covered.includes(String(main.id));
+  output.need((want && !covered) || !!player?.isVisible() || !!projector || (saver.on && s.saverButtons));
+  if (!want) { sideOpen = false; if (side && !side.isDestroyed() && side.isVisible()) side.hide(); return; }
+  const a = main.workArea, width = sideOpen ? SIDE.open : SIDE.width, box = { x: s.sideDock === 'left' ? a.x + 14 : a.x + a.width - 14 - width, y: Math.round(a.y + (a.height - SIDE.height) / 2), width, height: SIDE.height };
+  if (!side || side.isDestroyed()) {
+    side = new BrowserWindow({ ...box, transparent: true, frame: false, resizable: false, movable: false, focusable: false, skipTaskbar: true, hasShadow: false, show: false, thickFrame: false, title: 'Limelight side controls', webPreferences });
+    side.removeMenu(); lock(side); side.loadURL(page('dock') + '?side'); side.hwnd = handle(side); side.level = ''; const w = side; w.once('ready-to-show', () => { w.ready = true; showOverlays(); }); return;
+  }
+  if (!side.ready) return; const at = JSON.stringify(box); if (side.at !== at) { side.at = at; side.setBounds(box); }
+  if (!side.isVisible()) { side.showInactive(); side.level = ''; }
+  level(side, 'desktop', found); tell(side, { saver: false, covered });
 }
 /** Makes sure a press on the desktop buttons gets through, whatever Windows does with it. */
-let press = null;
+let press = null, sidePress = null;
 function watchPresses() {
   if (!WIN) return; let api; try { api = require('./core/press').connect(require('koffi')); } catch (e) { log('desktop press', e.message || e); return; }
-  const ready = () => dock && !dock.isDestroyed() && dock.ready && dock.isVisible() && !saver.on; const { Press } = require('./core/press');
-  press = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready() ? dock.getBounds() : null), mine: (h) => { const w = [dock, ...overlays.values(), ...arts.values()].find((x) => x && !x.isDestroyed() && (x.hwnd ||= handle(x)) === h); if (!w) return ''; if (w !== dock) { w.setIgnoreMouseEvents(false); w.setIgnoreMouseEvents(true); } return w.getTitle(); },   // the lyrics must let clicks through: say so again if they caught one
+  const ready = (w) => w && !w.isDestroyed() && w.ready && w.isVisible() && !saver.on; const { Press } = require('./core/press');
+  press = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready(dock) ? dock.getBounds() : null), mine: (h) => { const w = [dock, side, ...overlays.values(), ...arts.values()].find((x) => x && !x.isDestroyed() && (x.hwnd ||= handle(x)) === h); if (!w) return ''; if (w !== dock && w !== side) { w.setIgnoreMouseEvents(false); w.setIgnoreMouseEvents(true); } return w.getTitle(); },   // the lyrics must let clicks through: say so again if they caught one
     deliver: (x, y) => send(dock, 'press', { x, y }) });
+  sidePress = new Press({ api, log, cursor: () => screen.getCursorScreenPoint(), box: () => (ready(side) ? side.getBounds() : null), mine: press.mine, deliver: (x, y) => send(side, 'press', { x, y }) });
   // The small cover on the desktop opens with a click. It lies behind the icons, so the click is noticed here.
   const cover = new Press({ api, log: () => {}, cursor: () => screen.getCursorScreenPoint(), box: () => smallCoverBox(), mine: press.mine, deliver: () => change({ deskCover: 'open' }) });
   try { log('desktop press', 'kept awake', require('./core/press').stayAwake(require('koffi'))); } catch (e) { log('desktop press', 'not kept awake: ' + (e.message || e)); }
-  const watch = (p) => { let grumble = ''; const go = () => { let wait = 1000; try { wait = p.look(); } catch (e) { const m = String(e.message || e); if (m !== grumble) log('desktop press', (grumble = m)); } setTimeout(go, wait); }; go(); }; watch(press); watch(cover);   // one bad moment must not end it
+  const watch = (p) => { let grumble = ''; const go = () => { let wait = 1000; try { wait = p.look(); } catch (e) { const m = String(e.message || e); if (m !== grumble) log('desktop press', (grumble = m)); } setTimeout(go, wait); }; go(); }; watch(press); watch(sidePress); watch(cover);   // one bad moment must not end it
 }
 /** Where the small cover is on the screen under the mouse. The numbers match ui/shared/poster.css. */
 function smallCoverBox() {
   const s = settings.data; if (s.deskCover !== 'poster' || !s.artOn || !s.places.includes('desktop') || !song.cover || saver.on) return null; const b = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds, size = Math.round(b.height * 0.34), aside = s.lyricsOn && words.lines.length > 0;
   return { x: Math.round(b.x + b.width * (aside ? 0.27 : 0.5) - size / 2), y: Math.round(b.y + b.height * 0.44 - size / 2), width: size, height: size };
 }
-ipcMain.on('touch', () => press?.hear());
+ipcMain.on('touch', (e) => (e.sender === side?.webContents ? sidePress : press)?.hear());
 /* Projecting: the full-screen player on another screen, whether it is connected by cable or wirelessly. */
 let castId = '';
 const off = (id) => settings.data.displaysOff.includes(id) || id === castId;       // a screen we project to shows nothing else
@@ -190,11 +208,11 @@ function showOverlays() {
   let found = { bare: false, high: [], covered: [], hidden: [], last: 0 };
   const live = [...overlays.values()].filter((w) => !w.isDestroyed());
   if (open && !away && places.includes('desktop') && windowsApi()) {
-    try { found = desktop.survey(api, [...live, dock, floating].filter((w) => w && !w.isDestroyed()).map((w) => w.hwnd ||= handle(w)), live.map(pixels)); }
+    try { found = desktop.survey(api, [...live, dock, side, floating].filter((w) => w && !w.isDestroyed()).map((w) => w.hwnd ||= handle(w)), live.map(pixels)); }
     catch (e) { if (!grumbled) log('desktop mode', e.stack || e); grumbled = true; }   // still goes to the back below
   }
   for (const w of arts.values()) if (!w.isDestroyed()) tell(w, { saver: false, covered: away || found.covered.includes(w.displayId) || !!player?.isVisible() });
-  showDock(found); showFloat();
+  showDock(found); showSide(found); showFloat();
   const scr = screen.getPrimaryDisplay(), up = dock && !dock.isDestroyed() && dock.isVisible(), foot = up ? Math.max(0, scr.bounds.y + scr.bounds.height - (scr.workArea.y + scr.workArea.height - 226) - 22) : 0;   // how much of the screen the buttons and the taskbar take
   for (const w of live) {
     const show = () => { if (!w.isVisible()) { w.showInactive(); w.level = ''; } };
@@ -207,7 +225,7 @@ function showOverlays() {
     w.leaving = false; show();
     if (w.saving !== away) { w.saving = away; w.setIgnoreMouseEvents(!away); }
     if (away || base === 'top') level(w, 'top');
-    else level(w, 'desktop', found, dock && !dock.isDestroyed() && dock.isVisible() && dock.level === 'under' ? dock.hwnd : undefined);   // the buttons stay in front of the lyrics
+    else level(w, 'desktop', found, [dock, side].find((b) => b && !b.isDestroyed() && b.isVisible() && b.level === 'under')?.hwnd);   // the buttons stay in front of the lyrics
     tell(w, { saver: away, foot: !away && String(w.displayId) === String(scr.id) ? foot : 0, covered: !away && base === 'desktop' && found.covered.includes(w.displayId) });
   }
 }
@@ -236,7 +254,7 @@ function showArts() {
 }
 function realBounds(d) { const a = d.bounds, k = d.scaleFactor; return screen.dipToScreenRect ? screen.dipToScreenRect(null, a) : { x: a.x * k, y: a.y * k, width: a.width * k, height: a.height * k }; }
 function watchPlace() {
-  if (settings.data.places.includes('saver')) saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, mouse: screen.getCursorScreenPoint(), buttons: settings.data.saverButtons, busy: Date.now() - saverBusy < 1500, playing: !player?.isVisible() && (settings.data.saverAny || (head.playing && song.source !== 'none')) });
+  if (settings.data.places.includes('saver')) saver.step({ now: Date.now(), idle: powerMonitor.getSystemIdleTime(), wait: settings.data.saverWait * 60, mouse: screen.getCursorScreenPoint(), buttons: settings.data.saverButtons, busy: Date.now() - saverBusy < 1500, playing: !player?.isVisible() && (settings.data.saverAny || (song.source !== 'none' && (head.playing || (saver.on && Date.now() - saverBusy < 60000)))) });   // paused with its own button: it waits a minute for you to go on
   else saver.stop();
   if (!saver.on) saverSince = 0; else saverSince ||= Date.now(); awake();
   showOverlays(); showArts();
@@ -404,15 +422,19 @@ function menu() {
 }
 ipcMain.handle('everything', () => everything());
 ipcMain.on('change', (e, p) => { if (dock && e.sender === dock.webContents) log('button', 'desktop', Object.keys(p || {}).join(' ')); change(p); });
-ipcMain.on('transport', (e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n, e.sender === dock?.webContents ? 'desktop' : e.sender === panel?.webContents ? 'window' : e.sender === player?.webContents ? 'player' : e.sender === floating?.webContents ? 'floating' : 'screen'); });
+ipcMain.on('transport', (e, n) => { if (typeof n === 'string' && /^(toggle|next|previous|back|forward|seek \d+(\.\d+)?)$/.test(n)) transport(n, e.sender === dock?.webContents || e.sender === side?.webContents ? 'desktop' : e.sender === panel?.webContents ? 'window' : e.sender === player?.webContents ? 'player' : e.sender === floating?.webContents ? 'floating' : 'screen'); });
 ipcMain.on('demo', (_e, on) => setDemo(!!on));
 ipcMain.on('player', (_e, on) => { if (on) openPlayer(); else player?.close(); });
-ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values(), dock]) if (w && !w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
+ipcMain.on('ready', (e) => { for (const w of [...overlays.values(), ...arts.values(), dock, side]) if (w && !w.isDestroyed() && w.webContents === e.sender) w.told = ''; showOverlays(); });
 ipcMain.on('cast', (_e, id) => project(typeof id === 'string' ? id : ''));
 ipcMain.on('cast-mode', (_e, m) => joinScreens(m)); ipcMain.on('cast-find', () => { if (WIN) shell.openExternal('ms-settings-connectabledevices:devicediscovery').catch((e) => { log('screens', e.message); cast('notice', 'Press Windows + K to find wireless screens'); }); });
 ipcMain.on('panel', () => { saver.stop(); player?.close(); openPanel(); showOverlays(); });
 ipcMain.on('saver-off', () => { if (saver.on) { saver.stop(); showOverlays(); } });
 ipcMain.on('saver-busy', () => { saverBusy = Date.now(); });
+ipcMain.on('volume', (_e, v) => output.volume(v)); ipcMain.on('mute', (_e, on) => output.mute(!!on));
+ipcMain.on('output', async (_e, id) => { if (typeof id === 'string' && !(await output.use(id))) { log('output', 'could not switch'); cast('notice', 'Windows didn’t switch the sound. Its own page is open instead.'); if (WIN) shell.openExternal('ms-settings:sound').catch(() => {}); } });
+ipcMain.on('bluetooth', () => { log('button', 'bluetooth settings'); if (WIN) shell.openExternal('ms-settings:bluetooth').catch((e) => log('bluetooth', e.message)); });
+ipcMain.on('side', (e, open) => { if (e.sender !== side?.webContents) return; sideOpen = !!open; showOverlays(); });
 ipcMain.on('float-close', () => change({ floatOn: false }));
 let floatFrom = null; ipcMain.on('float-move', (_e, m) => { if (!floating || floating.isDestroyed() || _e.sender !== floating.webContents) return; if (!m) { floatFrom = { b: floating.getBounds(), c: screen.getCursorScreenPoint() }; return; } if (!floatFrom) return; const c = screen.getCursorScreenPoint(); floating.setBounds({ ...floatFrom.b, x: floatFrom.b.x + c.x - floatFrom.c.x, y: floatFrom.b.y + c.y - floatFrom.c.y }); });
 ipcMain.on('saver', () => { if (settings.data.places.includes('saver') && (head.playing || settings.data.saverAny)) { saver.start(Date.now()); showOverlays(); } });
@@ -423,7 +445,7 @@ ipcMain.on('sound', (_e, s) => { if (s.ok !== sound.ok || s.note !== sound.note)
 
 app.on('second-instance', (_e, argv) => { if (argv.includes('--quit')) app.quit(); else openPanel(); });
 app.on('window-all-closed', () => { /* stays in the tray */ });
-app.on('before-quit', () => { quitting = true; dropArts(); try { winSaver?.hold(false); } catch { /* closing anyway */ } remote.stop(); settings?.save(); });
+app.on('before-quit', () => { quitting = true; dropArts(); try { winSaver?.hold(false); } catch { /* closing anyway */ } remote.stop(); output.remote.stop(); settings?.save(); });
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 app.whenReady().then(() => {

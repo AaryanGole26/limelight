@@ -21,9 +21,9 @@ Every lyric style, moving cover and light in the video is drawn by Limelight its
 
 | | |
 |---|---|
-| **37 lyric styles** | Every word lights up the moment it is sung. Glass notifications, a wall of running lyrics, karaoke lines, constellations, chat bubbles. |
+| **42 lyric styles** | Every word lights up the moment it is sung. Posters that open into the next line through a letter, words cut out of paper, glass notifications, karaoke lines, constellations, chat bubbles. |
 | **18 fonts, any language** | Matching letters for Hindi and eight more Indian scripts, Urdu, Arabic, Hebrew, Thai, Cyrillic, Greek and Vietnamese. Chinese, Japanese and Korean use the fonts of Windows. Right-to-left lines run the right way. |
-| **40 cover looks** | Fluted glass, glass bricks, cracked glass, dither, letter rain and more, each with its own sliders. Or a turntable, a DJ desk, a television, a koi pond, a galaxy and a set of visualisers, all moving with the music. |
+| **42 cover looks** | Drops of glass over a melted cover, folds of light, fluted glass, cracked glass, letter rain and more, each with its own sliders. Or a turntable, a DJ desk, a television, a koi pond, a galaxy and a set of visualisers, all moving with the music. |
 | **A light round your screen** | 13 ways to move, in the album's colours or your own from two colour wheels. |
 | **Where you want it** | On the desktop behind your apps, as the screensaver, over your apps, or on a TV. |
 
@@ -38,10 +38,11 @@ Play a song in Spotify, Apple Music (the Microsoft Store app) or YouTube Music (
 - **Desktop** has its own play and skip buttons above the taskbar. The **Aa** button changes the lyric style (in the players a right-click goes back one), and the wheel button opens colour wheels for the light. **Over apps** adds a floating player that you can drag and resize; double-click it for full screen.
 - The screensaver closes at the first mouse movement or key.
 - The moving cover sits behind your desktop icons while a song is open. Turn it off under **Cover**, or from the tray.
-- **Lyrics** has 37 styles and 18 fonts, and can be set in all capitals. Three fonts come with a finish that works in any style and any script: **LED board**, **Ink bleed** and **Worn print**. They bring their own colours until **Original colours** is switched off.
+- **Side controls** sit at the left edge of the desktop, the full-screen player and the screensaver (with its buttons on): skip and play, a tall volume slider for the PC, a Bluetooth button that lists where the sound can go, a cup that keeps the screen on, and shrink. Tap the slider's picture to mute. **Settings → Side controls** moves them to the right or hides them.
+- **Lyrics** has 42 styles and 18 fonts, and can be set in all capitals. Three fonts come with a finish that works in any style and any script: **LED board**, **Ink bleed** and **Worn print**. They bring their own colours until **Original colours** is switched off.
 - **Settings → Clock and glass** sets the clock's font, look (glass, plain, outline or colour), size, thickness, place and hours, and how strongly the glass of the cards and buttons bends, frosts and whitens.
 - **Light** has two colour wheels. They start with the album's colours; touch one to make them yours.
-- **Cover** has 40 looks. Twenty-three are flat, and all but the original have their own sliders: dot and lamp size, mosaic mix, number of flutes, refraction, blur, shape, colours and so on. They include **Fluted glass**, **Glass bricks**, **Lenses** and **Cracked glass**, which really bend the picture, and **Dither**, **Duotone**, **Heat map**, **Letter rain**, **Marble**, **Kaleidoscope** and **Ember**. In the full-screen player the slider button opens the same controls. **Album page** fills the screen with the album's colour, with the cover on the left and the lyrics scrolling on the right. The rest are scenes: a **Television** that plays the cover on its tube, a **Turntable**, a **DJ desk** that mixes the next song in on its other deck, a **Cassette**, a **Heartbeat** that spikes on every beat, **Horizon**, a landscape drawn from the music, **Warp**, a flight at full speed past a glowing black hole, **Galaxy**, a black hole that bends the light of the disc around it, a **Koi pond** that follows the time of day, **Contour** lines, and the visualisers **Halo**, **Ring**, **Bars**, **Equaliser**, **Waves** and **Hills**. Scenes react to pausing, jumping and new songs. If the graphics card can't draw 3D, the flat cover is shown instead.
+- **Cover** has 42 looks. Twenty-five are flat, and all but the original have their own sliders: dot and lamp size, mosaic mix, number of flutes, refraction, blur, shape, colours and so on. They include **Fluted glass**, **Glass bricks**, **Lenses** and **Cracked glass**, which really bend the picture, and **Dither**, **Duotone**, **Heat map**, **Letter rain**, **Marble**, **Kaleidoscope** and **Ember**. In the full-screen player the slider button opens the same controls. **Album page** fills the screen with the album's colour, with the cover on the left and the lyrics scrolling on the right. The rest are scenes: a **Television** that plays the cover on its tube, a **Turntable**, a **DJ desk** that mixes the next song in on its other deck, a **Cassette**, a **Heartbeat** that spikes on every beat, **Horizon**, a landscape drawn from the music, **Warp**, a flight at full speed past a glowing black hole, **Galaxy**, a black hole that bends the light of the disc around it, a **Koi pond** that follows the time of day, **Contour** lines, and the visualisers **Halo**, **Ring**, **Bars**, **Equaliser**, **Waves** and **Hills**. Scenes react to pausing, jumping and new songs. If the graphics card can't draw 3D, the flat cover is shown instead.
 - **Click the cover** to fold it up to a small one on black, and click that to open it again. In the pond, click the water for ripples and a lily pad to make it bloom. In the players, the size button can also hide the cover, which leaves the words and the light.
 - **Light** has thirteen ways to move: Rush, Beat, Spectrum, Ribbon, Chase, Neon, Stage, Fire, Aurora, Sparkle, Runway, Breathe and Still.
 - **Settings → Project to another screen** sends the full-screen player to a TV, projector or second monitor (see below).
@@ -89,6 +90,8 @@ The Microsoft Store package is made by `npm run store`; see [tools/store](tools/
 | Placing the cover behind the icons | `core/wallpaper.js` |
 | Sharper covers | `core/cover.js` |
 | Song buttons and quick switches | `ui/shared/hud.js`, `ui/dock/` |
+| Side controls, volume and sound output | `ui/shared/side.js`, `core/output.js`, `core/output.ps1` |
+| Liquid glass | `ui/shared/glass.js`, `ui/shared/glass.css` |
 | Jumping within a song | `core/remote.js`, `core/control.ps1` |
 | Full-screen and floating player | `ui/player/` |
 | Control panel | `ui/panel/` |
